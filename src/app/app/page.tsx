@@ -30,7 +30,6 @@ export default async function DashboardPage() {
       valorIss: invoices.valorIss,
       valorLiquido: invoices.valorLiquido,
       xmlStorageProvider: invoices.xmlStorageProvider,
-      driveWebViewLink: invoices.driveWebViewLink,
       publicToken: invoices.publicToken,
       emitidoEm: invoices.emitidoEm,
     })

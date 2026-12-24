@@ -36,7 +36,6 @@ export interface DashboardInvoice {
   valorIss: number;
   valorLiquido: number;
   xmlStorageProvider: string;
-  driveWebViewLink: string | null;
   publicToken: string;
   emitidoEm: string;
 }
@@ -345,25 +344,21 @@ export function DashboardClient(props: {
                       <StatusBadge status={inv.status} />
                     </td>
                     <td data-label="XML">
-                      {inv.xmlStorageProvider === 'google_drive' && inv.driveWebViewLink ? (
-                        <a
-                          href={inv.driveWebViewLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#0f6e56] hover:underline"
-                        >
-                          <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
-                          Drive
-                        </a>
-                      ) : (
-                        <a
-                          href={`/api/invoices/${inv.id}/xml`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#525866] hover:text-[#14181f]"
-                        >
-                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                          XML
-                        </a>
-                      )}
+                      <a
+                        href={`/api/invoices/${inv.id}/xml`}
+                        title={
+                          inv.xmlStorageProvider === 'google_drive'
+                            ? 'Baixar XML (arquivado com segurança na nuvem)'
+                            : 'Baixar XML'
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#0f6e56] hover:underline"
+                      >
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        XML
+                        {inv.xmlStorageProvider === 'google_drive' && (
+                          <HardDrive className="w-3 h-3 text-[#6e7582]" aria-hidden="true" />
+                        )}
+                      </a>
                     </td>
                     <td data-label="Ações">
                       <div className="flex items-center gap-1.5 flex-wrap justify-end sm:justify-start">
