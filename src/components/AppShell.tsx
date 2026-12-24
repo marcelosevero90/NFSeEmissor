@@ -22,11 +22,13 @@ import {
   Headphones,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { NativeDialog } from './NativeDialog';
 import { formatCnpj } from '@/lib/validators';
 import {
   SUPPORT_WHATSAPP_DISPLAY,
   SUPPORT_WHATSAPP_URL,
   SUPPORT_EMAIL,
+  SUPPORT_HOURS,
   SUPPORT_HOURS_SHORT,
 } from '@/lib/support';
 
@@ -84,6 +86,7 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [switching, setSwitching] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
 
   const limit = context.subscription?.monthlyLimit ?? 5;
   const pct = Math.min(100, Math.round((context.usageThisMonth / Math.max(1, limit)) * 100));
@@ -192,36 +195,22 @@ export function AppShell({
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <Link
-              href="/planos"
-              className="mt-2 inline-block text-xs font-semibold text-[#0f6e56] hover:underline"
-            >
-              Alterar plano
-            </Link>
-          </div>
-
-          <div className="bg-[#faf9f5] border border-[#e4e1d8] rounded-lg p-3 space-y-1.5 text-[11px]">
-            <p className="font-semibold text-[#14181f] inline-flex items-center gap-1.5">
-              <Headphones className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
-              Suporte
-            </p>
-            <a
-              href={SUPPORT_WHATSAPP_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-[#0f6e56] font-medium hover:underline"
-            >
-              <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{SUPPORT_WHATSAPP_DISPLAY}</span>
-            </a>
-            <a
-              href={`mailto:${SUPPORT_EMAIL}`}
-              className="flex items-center gap-1.5 text-[#525866] hover:text-[#14181f] hover:underline"
-            >
-              <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{SUPPORT_EMAIL}</span>
-            </a>
-            <p className="text-[#6e7582]">{SUPPORT_HOURS_SHORT}</p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <Link
+                href="/planos"
+                className="text-xs font-semibold text-[#0f6e56] hover:underline"
+              >
+                Alterar plano
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSupportOpen(true)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#525866] hover:text-[#0f6e56] cursor-pointer"
+              >
+                <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
+                Suporte
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -268,6 +257,15 @@ export function AppShell({
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={() => setSupportOpen(true)}
+              aria-label="Suporte"
+              title="Suporte"
+              className="p-2 rounded-md text-[#525866] hover:bg-[#f1efe8] hover:text-[#0f6e56]"
+            >
+              <Headphones className="w-4 h-4" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={handleLogout}
@@ -412,6 +410,41 @@ export function AppShell({
           );
         })}
       </nav>
+
+      <NativeDialog
+        open={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        title="Suporte Selo NFS"
+        maxWidth="440px"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[#525866] leading-relaxed">
+            Precisa de ajuda com o cadastro, Certificado Digital A1 ou emissão de NFS-e? Fale com nossa equipe:
+          </p>
+          <p className="text-xs font-medium text-[#525866] inline-flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
+            Atendimento: {SUPPORT_HOURS}
+          </p>
+          <div className="flex flex-col gap-2.5 pt-1">
+            <a
+              href={SUPPORT_WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary w-full text-sm"
+            >
+              <MessageCircle className="w-4 h-4" aria-hidden="true" />
+              WhatsApp {SUPPORT_WHATSAPP_DISPLAY}
+            </a>
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="btn-secondary w-full text-sm"
+            >
+              <Mail className="w-4 h-4 text-[#0f6e56]" aria-hidden="true" />
+              {SUPPORT_EMAIL}
+            </a>
+          </div>
+        </div>
+      </NativeDialog>
     </div>
   );
 }
