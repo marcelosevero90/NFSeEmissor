@@ -1,0 +1,24 @@
+{
+  "name": "NotaClara — Emissor de NFS-e",
+  "short_name": "NotaClara",
+  "description": "Emita NFS-e pelo celular em segundos, com envio no WhatsApp, e-mail, XML no Google Drive e conformidade LGPD.",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#F7F6F2",
+  "theme_color": "#0F6E56",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

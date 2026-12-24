@@ -1,0 +1,49 @@
+import type { Metadata, Viewport } from 'next';
+import { Plus_Jakarta_Sans, IBM_Plex_Mono } from 'next/font/google';
+import './globals.css';
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-plus-jakarta',
+  display: 'swap',
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-ibm-plex-mono',
+  display: 'swap',
+});
+
+export const metadata: Metadata = {
+  title: 'NotaClara — Emissão simples de NFS-e pelo celular',
+  description:
+    'Emita Notas Fiscais de Serviço em segundos pelo celular ou computador, com autopreenchimento por CNPJ/CEP, envio via WhatsApp e e-mail, guarda de XML no Google Drive e conformidade LGPD.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'NotaClara',
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#0F6E56',
+  width: 'device-width',
+  initialScale: 1,
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="pt-BR" className={`${plusJakarta.variable} ${ibmPlexMono.variable}`}>
+      <body className="antialiased selection:bg-[#ecf6f2] selection:text-[#0f6e56]">
+        {children}
+      </body>
+    </html>
+  );
+}

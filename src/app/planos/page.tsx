@@ -1,0 +1,210 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Check, ArrowLeft, CreditCard, Info, Sparkles } from 'lucide-react';
+import { BrandLogo } from '@/components/BrandLogo';
+import { formatBRL } from '@/lib/validators';
+
+interface PlanItem {
+  id: string;
+  name: string;
+  tagline: string;
+  priceCents: number;
+  monthlyLimit: number;
+  recommended: boolean;
+  features: string[];
+}
+
+export default function PlanosPage() {
+  const router = useRouter();
+  const [plans, setPlans] = useState<PlanItem[]>([]);
+  const [mpConfigured, setMpConfigured] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetch('/api/billing/plans')
+      .then((r) => r.json())
+      .then((d) => {
+        setPlans(d.plans ?? []);
+        setMpConfigured(Boolean(d.mercadopagoConfigured));
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function handleStartTrial() {
+    setError('');
+    setSubmitting('trial');
+    try {
+      const res = await fetch('/api/billing/trial', { method: 'POST' });
+      const data = await res.json();
+      if (res.status === 401) {
+        router.push('/cadastro?plano=trial');
+        return;
+      }
+      if (!res.ok) {
+        setError(data.error || 'Não foi possível ativar o teste grátis.');
+        return;
+      }
+      router.push('/app?teste=ativado');
+      router.refresh();
+    } catch {
+      setError('Falha de comunicação ao ativar os 7 dias grátis.');
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  async function handleSubscribe(planId: string) {
+    setError('');
+    setSubmitting(planId);
+    try {
+      const res = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planId }),
+      });
+      const data = await res.json();
+      if (res.status === 401) {
+        router.push(`/cadastro?plano=${planId}`);
+        return;
+      }
+      if (!res.ok) {
+        setError(data.error || 'Erro ao iniciar assinatura.');
+        return;
+      }
+      if (data.provider === 'mercadopago' && data.redirectUrl) {
+        window.location.href = data.redirectUrl;
+      } else {
+        router.push('/app?assinatura=ativada');
+        router.refresh();
+      }
+    } catch {
+      setError('Falha de comunicação ao iniciar pagamento.');
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  return (
+    <div className="min-h-dvh bg-[#f7f6f2]">
+      <header className="bg-[#ffffff] border-b border-[#e4e1d8]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+          <BrandLogo />
+          <Link href="/app" className="text-sm font-medium text-[#525866] hover:text-[#14181f] inline-flex items-center gap-1.5">
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            Voltar ao painel
+          </Link>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+        <div className="max-w-2xl mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mb-2">
+            Escolha seu plano mensal
+          </h1>
+          <p className="text-sm sm:text-base text-[#525866]">
+            Experimente por 7 dias grátis sem cartão ou assine direto via Mercado Pago, sem fidelidade.
+          </p>
+        </div>
+
+        {/* Destaque 7 dias grátis */}
+        <section className="mb-7 p-5 sm:p-6 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0f6e56]">
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              Opção recomendada para conhecer
+            </span>
+            <h2 className="text-xl font-bold text-[#14181f]">
+              7 dias grátis — R$ 0,00
+            </h2>
+            <p className="text-sm text-[#374151] max-w-2xl">
+              Emita até <strong>5 notas fiscais</strong> com autopreenchimento por CNPJ/CEP, acesso no celular, envio por WhatsApp e e-mail e XML arquivado. Sem pedir cartão de crédito.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={submitting !== null}
+            onClick={handleStartTrial}
+            className="btn-primary shrink-0 min-h-[48px] px-6 text-sm"
+          >
+            {submitting === 'trial' ? 'Ativando...' : 'Ativar 7 dias grátis'}
+          </button>
+        </section>
+
+        {!mpConfigured && !loading && (
+          <div className="mb-6 p-4 rounded-xl bg-[#fef6e7] border border-[#f3d9a8] text-sm text-[#7a4700] flex items-start gap-2.5">
+            <Info className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <strong>Modo Sandbox ativo:</strong> a variável <code>MERCADOPAGO_ACCESS_TOKEN</code> ainda não foi preenchida. Ao clicar em assinar, o plano será ativado imediatamente em ambiente de teste para você validar todo o fluxo.
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div role="alert" className="mb-6 p-4 rounded-xl bg-[#fef3f2] border border-[#f5ccc8] text-sm text-[#b42318]">
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <p className="text-sm text-[#525866]">Carregando planos...</p>
+        ) : (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {plans.map((plan) => (
+              <div
+                key={plan.id}
+                className={`rounded-xl p-6 flex flex-col border ${
+                  plan.recommended
+                    ? 'border-[#0f6e56] bg-[#fafdfb] ring-1 ring-[#0f6e56]'
+                    : 'border-[#e4e1d8] bg-[#ffffff]'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <h2 className="text-lg font-bold">{plan.name}</h2>
+                  {plan.recommended && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56]">
+                      Recomendado
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#525866] min-h-[36px] mb-4">{plan.tagline}</p>
+                <div className="mb-5">
+                  <span className="text-3xl font-bold font-mono tabular">
+                    {formatBRL(plan.priceCents / 100)}
+                  </span>
+                  <span className="text-xs text-[#6e7582]"> / mês</span>
+                  <p className="text-xs font-semibold text-[#0f6e56] mt-1 font-mono tabular">
+                    Até {plan.monthlyLimit} notas/mês
+                  </p>
+                </div>
+                <ul className="space-y-2 text-sm text-[#374151] flex-1 mb-6">
+                  {plan.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  disabled={submitting !== null}
+                  onClick={() => handleSubscribe(plan.id)}
+                  className={plan.recommended ? 'btn-primary w-full text-sm' : 'btn-secondary w-full text-sm'}
+                >
+                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                  {submitting === plan.id
+                    ? 'Processando...'
+                    : `Assinar ${plan.name}`}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

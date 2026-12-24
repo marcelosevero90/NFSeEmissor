@@ -1,0 +1,331 @@
+import Link from 'next/link';
+import { asc, eq } from 'drizzle-orm';
+import {
+  Check,
+  ArrowRight,
+  Smartphone,
+  SearchCheck,
+  MessageCircle,
+  Mail,
+  HardDrive,
+  ShieldCheck,
+  Building2,
+  Repeat2,
+} from 'lucide-react';
+import { getDb } from '@/db';
+import { plans } from '@/db/schema';
+import { BrandLogo } from '@/components/BrandLogo';
+import { formatBRL } from '@/lib/validators';
+
+export const dynamic = 'force-dynamic';
+
+export default async function HomePage() {
+  const db = await getDb();
+  const planRows = await db
+    .select()
+    .from(plans)
+    .where(eq(plans.active, true))
+    .orderBy(asc(plans.sortOrder));
+
+  return (
+    <div className="min-h-dvh bg-[#f7f6f2] text-[#14181f]">
+      {/* Cabeçalho */}
+      <header className="sticky top-0 z-20 bg-[#f7f6f2]/92 backdrop-blur border-b border-[#e4e1d8]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <BrandLogo />
+          <nav aria-label="Menu principal" className="hidden md:flex items-center gap-7 text-sm font-medium text-[#525866]">
+            <a href="#como-funciona" className="hover:text-[#14181f]">Como funciona</a>
+            <a href="#facilitadores" className="hover:text-[#14181f]">Facilitadores</a>
+            <a href="#planos" className="hover:text-[#14181f]">Planos</a>
+            <Link href="/privacidade" className="hover:text-[#14181f]">LGPD</Link>
+          </nav>
+          <div className="flex items-center gap-2.5">
+            <Link href="/login" className="text-sm font-semibold text-[#14181f] px-3 py-2 rounded-lg hover:bg-[#ebe8df]">
+              Entrar
+            </Link>
+            <Link href="/cadastro" className="btn-primary text-sm min-h-[40px] px-4">
+              Testar grátis
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        {/* Hero */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 lg:pt-20 lg:pb-24">
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <div className="lg:col-span-7">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0f6e56] bg-[#ecf6f2] border border-[#bdded3] px-3 py-1 rounded-full mb-5">
+                NFS-e pronta para celular e computador
+              </p>
+              <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.1] text-[#14181f] mb-5">
+                Emita nota fiscal de serviço em menos de 30 segundos.
+              </h1>
+              <p className="text-base sm:text-lg text-[#525866] leading-relaxed max-w-xl mb-8">
+                Feito para prestadores de serviço, consultórios e pequenas empresas que não querem um ERP pesado. Digite o CNPJ para preencher tudo sozinho, emita pelo celular e envie o link direto no WhatsApp do cliente.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3 mb-6">
+                <Link href="/cadastro?plano=trial" className="btn-primary text-base min-h-[50px] px-6">
+                  Testar 7 dias grátis
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+                <a href="#planos" className="btn-secondary text-base min-h-[50px] px-6">
+                  Ver planos a partir de R$ 29,90
+                </a>
+              </div>
+              <p className="text-xs text-[#6e7582]">
+                7 dias grátis sem cartão (até 5 notas para testar) • Cancele quando quiser • XMLs no Google Drive por 5 anos
+              </p>
+            </div>
+
+            {/* Prévia realista do cartão de emissão (editorial, sem brilho artificial) */}
+            <div className="lg:col-span-5">
+              <div className="card shadow-[0_14px_40px_rgba(20,24,31,0.06)] overflow-hidden">
+                <div className="px-5 py-3.5 bg-[#faf9f5] border-b border-[#e4e1d8] flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#525866]">Nova NFS-e expressa</span>
+                  <span className="font-mono text-xs text-[#0f6e56] font-semibold">Nº 000148</span>
+                </div>
+                <div className="p-5 space-y-4">
+                  <div className="p-3 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6e7582] mb-1">
+                      Cliente (preenchido pelo CNPJ)
+                    </p>
+                    <p className="text-sm font-semibold text-[#14181f]">Clínica Horizonte Saúde Ltda</p>
+                    <p className="text-xs font-mono text-[#525866] tabular mt-0.5">
+                      24.518.902/0001-44 • São Paulo / SP
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6e7582] mb-1">
+                      Serviço favorito (LC 116 pronta)
+                    </p>
+                    <p className="text-sm font-medium text-[#14181f]">
+                      Suporte técnico mensal em informática
+                    </p>
+                    <p className="text-xs font-mono text-[#525866] mt-0.5">
+                      LC 116: 01.07 • ISS 2,00%
+                    </p>
+                  </div>
+                  <div className="flex items-end justify-between pt-1">
+                    <div>
+                      <p className="text-xs text-[#6e7582]">Valor do serviço</p>
+                      <p className="text-2xl font-bold font-mono tabular text-[#14181f]">R$ 1.850,00</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-[#6e7582]">ISS estimado</p>
+                      <p className="text-sm font-semibold font-mono tabular text-[#525866]">R$ 37,00</p>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-[#eeebe3] flex items-center justify-between text-xs text-[#0f6e56] font-medium">
+                    <span className="inline-flex items-center gap-1.5">
+                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                      Link no WhatsApp
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Mail className="w-4 h-4" aria-hidden="true" />
+                      PDF + XML por e-mail
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Como funciona em 3 passos */}
+        <section id="como-funciona" className="border-y border-[#e4e1d8] bg-[#ffffff] py-16">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-2">
+              Do cadastro à primeira nota sem burocracia
+            </h2>
+            <p className="text-[#525866] mb-10 max-w-2xl">
+              Pensado para o cliente entrar, cadastrar sua empresa em minutos, ativar o plano no Mercado Pago e já sair emitindo.
+            </p>
+            <div className="grid md:grid-cols-3 gap-6">
+              {[
+                {
+                  step: '01',
+                  title: 'Digite seu CNPJ',
+                  desc: 'Razão social, nome fantasia, CNAE e endereço completo vêm preenchidos automaticamente. Você só confirma o e-mail e aceita os termos LGPD.',
+                },
+                {
+                  step: '02',
+                  title: 'Escolha um serviço pronto',
+                  desc: 'Nossa carga inicial já traz códigos LC 116, NBS e alíquotas de ISS sugeridas para saúde, TI, consultoria, estética, engenharia e mais.',
+                },
+                {
+                  step: '03',
+                  title: 'Emita e envie em 1 toque',
+                  desc: 'A nota sai com link público para impressão em PDF, XML arquivado no Google Drive e botão pronto para enviar no WhatsApp e e-mail do cliente.',
+                },
+              ].map((item) => (
+                <div key={item.step} className="p-6 rounded-xl bg-[#faf9f5] border border-[#e4e1d8]">
+                  <span className="font-mono text-xs font-semibold text-[#0f6e56] block mb-3">
+                    PASSO {item.step}
+                  </span>
+                  <h3 className="text-lg font-bold mb-2">{item.title}</h3>
+                  <p className="text-sm text-[#525866] leading-relaxed">{item.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Facilitadores */}
+        <section id="facilitadores" className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
+          <div className="max-w-2xl mb-10">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-2">
+              Facilitadores feitos para o dia a dia real
+            </h2>
+            <p className="text-[#525866]">
+              Cada recurso foi desenhado para economizar digitação, evitar erro fiscal e facilitar o fechamento com o contador.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {[
+              {
+                icon: SearchCheck,
+                title: 'Autopreenchimento CNPJ e CEP',
+                desc: 'Evita erro de digitação de razão social, código IBGE e endereço ao cadastrar empresas ou clientes.',
+              },
+              {
+                icon: Smartphone,
+                title: 'Pronto para o celular',
+                desc: 'Instale na tela inicial como aplicativo (PWA). Emita no consultório, na obra ou em atendimento externo.',
+              },
+              {
+                icon: Repeat2,
+                title: 'Repetir última nota',
+                desc: 'Atende clientes mensais? Clique em repetir, confira o valor e emita a nota do novo mês em segundos.',
+              },
+              {
+                icon: MessageCircle,
+                title: 'WhatsApp e E-mail integrados',
+                desc: 'O cliente recebe o link da nota para abrir no celular, imprimir em PDF e baixar o XML oficial.',
+              },
+              {
+                icon: HardDrive,
+                title: 'XML organizado no Google Drive',
+                desc: 'Pastas criadas automaticamente por CNPJ e mês (AAAA-MM), com pacote .zip pronto para o contador.',
+              },
+              {
+                icon: Building2,
+                title: 'Multi-empresa e LGPD',
+                desc: 'Alterne entre CNPJs no mesmo login, com criptografia AES-256 para certificados A1 e exportação LGPD.',
+              },
+            ].map((feat) => {
+              const Icon = feat.icon;
+              return (
+                <div key={feat.title} className="card p-5">
+                  <div className="w-10 h-10 rounded-lg bg-[#ecf6f2] text-[#0f6e56] flex items-center justify-center mb-4">
+                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <h3 className="font-bold text-base mb-1.5">{feat.title}</h3>
+                  <p className="text-sm text-[#525866] leading-relaxed">{feat.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Planos */}
+        <section id="planos" className="border-t border-[#e4e1d8] bg-[#ffffff] py-16">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="max-w-2xl mb-8">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-2">
+                Planos simples por volume de notas
+              </h2>
+              <p className="text-[#525866]">
+                Pagamento mensal via Mercado Pago, sem fidelidade. Comece pequeno e mude de plano quando sua empresa crescer.
+              </p>
+            </div>
+
+            <div className="mb-6 p-5 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0f6e56]">
+                  Teste sem compromisso
+                </p>
+                <h3 className="text-lg font-bold text-[#14181f] mt-0.5">
+                  7 dias grátis para testar tudo no celular
+                </h3>
+                <p className="text-sm text-[#374151] mt-1">
+                  Cadastre sua empresa, emita até 5 notas fiscais, teste o envio no WhatsApp e e-mail. Não pedimos cartão de crédito.
+                </p>
+              </div>
+              <Link href="/cadastro?plano=trial" className="btn-primary shrink-0 text-sm">
+                Ativar 7 dias grátis
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {planRows.map((plan) => {
+                const features = JSON.parse(plan.featuresJson) as string[];
+                return (
+                  <div
+                    key={plan.id}
+                    className={`rounded-xl p-6 flex flex-col border ${
+                      plan.recommended
+                        ? 'border-[#0f6e56] bg-[#fafdfb] ring-1 ring-[#0f6e56]'
+                        : 'border-[#e4e1d8] bg-[#ffffff]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-lg font-bold">{plan.name}</h3>
+                      {plan.recommended && (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56]">
+                          Mais usado
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#525866] min-h-[36px] mb-4">{plan.tagline}</p>
+                    <div className="mb-5">
+                      <span className="text-3xl font-bold font-mono tabular text-[#14181f]">
+                        {formatBRL(plan.priceCents / 100)}
+                      </span>
+                      <span className="text-xs text-[#6e7582]"> / mês</span>
+                      <p className="text-xs font-semibold text-[#0f6e56] mt-1 font-mono tabular">
+                        Até {plan.monthlyLimit} NFS-e por mês
+                      </p>
+                    </div>
+                    <ul className="space-y-2.5 text-sm text-[#374151] flex-1 mb-6">
+                      {features.map((f) => (
+                        <li key={f} className="flex items-start gap-2">
+                          <Check className="w-4 h-4 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <Link
+                      href={`/cadastro?plano=${plan.id}`}
+                      className={plan.recommended ? 'btn-primary w-full text-sm' : 'btn-secondary w-full text-sm'}
+                    >
+                      Começar com {plan.name}
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-[#e4e1d8] bg-[#f7f6f2] py-10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-[#525866]">
+          <div>
+            <BrandLogo />
+            <p className="text-xs text-[#6e7582] mt-2 inline-flex items-center gap-1.5 ml-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
+              Conformidade LGPD (Lei 13.709/2018) e guarda fiscal segura.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-5 text-xs font-medium">
+            <Link href="/privacidade" className="hover:text-[#14181f]">Política de Privacidade e LGPD</Link>
+            <Link href="/planos" className="hover:text-[#14181f]">Planos</Link>
+            <Link href="/login" className="hover:text-[#14181f]">Entrar</Link>
+            <Link href="/cadastro" className="hover:text-[#14181f]">Criar conta</Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

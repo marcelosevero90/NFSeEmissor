@@ -1,0 +1,261 @@
+import crypto from 'node:crypto';
+import { cookies } from 'next/headers';
+import { SignJWT, jwtVerify } from 'jose';
+import { eq, and, desc, ne, sql } from 'drizzle-orm';
+import { getDb } from '@/db';
+import { users, companies, companyMembers, subscriptions, plans, invoices, auditLogs } from '@/db/schema';
+import { newId } from './crypto';
+import { currentCompetencia } from './validators';
+
+export const SESSION_COOKIE_NAME = 'notaclara_session';
+
+function getSessionSecret(): Uint8Array {
+  const secret =
+    process.env.SESSION_SECRET?.trim() ||
+    'notaclara-dev-session-secret-change-in-production-2026';
+  return new TextEncoder().encode(secret);
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const [salt, keyHex] = stored.split(':');
+  if (!salt || !keyHex) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+export interface SessionPayload {
+  userId: string;
+  activeCompanyId: string;
+  email: string;
+}
+
+export async function createSessionCookie(payload: SessionPayload): Promise<void> {
+  const token = await new SignJWT({
+    userId: payload.userId,
+    activeCompanyId: payload.activeCompanyId,
+    email: payload.email,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('14d')
+    .sign(getSessionSecret());
+
+  const cookieStore = await cookies();
+  const isSecure =
+    process.env.VERCEL === '1' ||
+    Boolean(process.env.NEXT_PUBLIC_APP_URL?.trim().startsWith('https://'));
+
+  cookieStore.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isSecure,
+    path: '/',
+    maxAge: 60 * 60 * 24 * 14,
+  });
+}
+
+export async function clearSessionCookie(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.delete(SESSION_COOKIE_NAME);
+}
+
+export async function getSession(): Promise<SessionPayload | null> {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    if (!token) return null;
+    const { payload } = await jwtVerify(token, getSessionSecret());
+    if (!payload.userId || !payload.activeCompanyId || !payload.email) return null;
+    return {
+      userId: String(payload.userId),
+      activeCompanyId: String(payload.activeCompanyId),
+      email: String(payload.email),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function logAudit(input: {
+  companyId?: string | null;
+  userId?: string | null;
+  action: string;
+  entity: string;
+  entityId?: string | null;
+  metadata?: Record<string, unknown>;
+}) {
+  try {
+    const db = await getDb();
+    await db.insert(auditLogs).values({
+      id: newId('aud'),
+      companyId: input.companyId ?? null,
+      userId: input.userId ?? null,
+      action: input.action,
+      entity: input.entity,
+      entityId: input.entityId ?? null,
+      metadataJson: input.metadata ? JSON.stringify(input.metadata) : null,
+    });
+  } catch {
+    // Auditoria nunca deve quebrar o fluxo principal se houver erro transitório
+  }
+}
+
+export interface AuthContext {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    emailVerifiedAt: Date | null;
+    isSuperAdmin: boolean;
+    blockedAt: Date | null;
+  };
+  companies: Array<{
+    id: string;
+    cnpj: string;
+    razaoSocial: string;
+    nomeFantasia: string | null;
+    cidade: string | null;
+    uf: string | null;
+    role: string;
+    blockedAt: Date | null;
+  }>;
+  activeCompany: typeof companies.$inferSelect;
+  activeRole: string;
+  subscription: (typeof subscriptions.$inferSelect & { planName: string; priceCents: number }) | null;
+  trialDaysRemaining: number | null;
+  isSubscriptionExpired: boolean;
+  usageThisMonth: number;
+  competencia: string;
+}
+
+export function getAdminEmailList(): string[] {
+  return (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export async function getAuthContext(): Promise<AuthContext | null> {
+  const session = await getSession();
+  if (!session) return null;
+
+  const db = await getDb();
+  const [user] = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      emailVerifiedAt: users.emailVerifiedAt,
+      isSuperAdmin: users.isSuperAdmin,
+      blockedAt: users.blockedAt,
+    })
+    .from(users)
+    .where(eq(users.id, session.userId))
+    .limit(1);
+
+  if (!user || user.blockedAt) return null;
+
+  const isSuperAdmin =
+    Boolean(user.isSuperAdmin) || getAdminEmailList().includes(user.email.toLowerCase());
+
+  const memberships = await db
+    .select({
+      role: companyMembers.role,
+      company: companies,
+    })
+    .from(companyMembers)
+    .innerJoin(companies, eq(companyMembers.companyId, companies.id))
+    .where(eq(companyMembers.userId, user.id));
+
+  if (memberships.length === 0) return null;
+
+  const activeEntry =
+    memberships.find((m) => m.company.id === session.activeCompanyId) ?? memberships[0];
+
+  const [subRow] = await db
+    .select({
+      sub: subscriptions,
+      planName: plans.name,
+      priceCents: plans.priceCents,
+    })
+    .from(subscriptions)
+    .innerJoin(plans, eq(subscriptions.planId, plans.id))
+    .where(eq(subscriptions.companyId, activeEntry.company.id))
+    .orderBy(desc(subscriptions.createdAt))
+    .limit(1);
+
+  const comp = currentCompetencia();
+  const [usageRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.companyId, activeEntry.company.id),
+        eq(invoices.competencia, comp),
+        ne(invoices.status, 'cancelada')
+      )
+    );
+
+  const now = new Date();
+  const sub = subRow
+    ? {
+        ...subRow.sub,
+        planName: subRow.planName,
+        priceCents: subRow.priceCents,
+      }
+    : null;
+
+  let trialDaysRemaining: number | null = null;
+  let isSubscriptionExpired = false;
+  if (!sub) {
+    isSubscriptionExpired = true;
+  } else if (sub.status === 'trial') {
+    const diffMs = new Date(sub.currentPeriodEnd).getTime() - now.getTime();
+    trialDaysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+    isSubscriptionExpired = diffMs <= 0;
+  } else if (['past_due', 'cancelled', 'pending'].includes(sub.status)) {
+    isSubscriptionExpired = true;
+  }
+
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      emailVerifiedAt: user.emailVerifiedAt,
+      isSuperAdmin,
+      blockedAt: user.blockedAt,
+    },
+    companies: memberships.map((m) => ({
+      id: m.company.id,
+      cnpj: m.company.cnpj,
+      razaoSocial: m.company.razaoSocial,
+      nomeFantasia: m.company.nomeFantasia,
+      cidade: m.company.cidade,
+      uf: m.company.uf,
+      role: m.role,
+      blockedAt: m.company.blockedAt,
+    })),
+    activeCompany: activeEntry.company,
+    activeRole: activeEntry.role,
+    subscription: sub,
+    trialDaysRemaining,
+    isSubscriptionExpired,
+    usageThisMonth: Number(usageRow?.count ?? 0),
+    competencia: comp,
+  };
+}
+
+export async function requireSuperAdmin(): Promise<AuthContext | null> {
+  const ctx = await getAuthContext();
+  if (!ctx || !ctx.user.isSuperAdmin) return null;
+  return ctx;
+}

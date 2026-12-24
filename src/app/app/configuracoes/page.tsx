@@ -1,0 +1,59 @@
+import { redirect } from 'next/navigation';
+import Link from 'next/link';
+import { getAuthContext } from '@/lib/auth';
+import { isDriveConfigured } from '@/lib/storage/drive';
+import { getEmailProvider } from '@/lib/notifications/email';
+import { getWhatsappProvider } from '@/lib/notifications/whatsapp';
+import { getActiveFiscalProvider } from '@/lib/fiscal/provider';
+import { ConfiguracoesClient } from '@/components/ConfiguracoesClient';
+
+export const dynamic = 'force-dynamic';
+
+export default async function ConfiguracoesPage() {
+  const ctx = await getAuthContext();
+  if (!ctx) redirect('/login');
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Ajustes e LGPD</h1>
+          <p className="text-sm text-[#525866]">
+            Dados fiscais, certificado digital A1, integrações e privacidade.
+          </p>
+        </div>
+        <Link href="/planos" className="btn-secondary text-sm">
+          Gerenciar plano ({ctx.subscription?.planName ?? 'Teste'})
+        </Link>
+      </div>
+
+      <ConfiguracoesClient
+        company={{
+          cnpj: ctx.activeCompany.cnpj,
+          razaoSocial: ctx.activeCompany.razaoSocial,
+          nomeFantasia: ctx.activeCompany.nomeFantasia ?? '',
+          inscricaoMunicipal: ctx.activeCompany.inscricaoMunicipal ?? '',
+          cnaePrincipal: ctx.activeCompany.cnaePrincipal ?? '',
+          regimeTributario: ctx.activeCompany.regimeTributario,
+          serieRps: ctx.activeCompany.serieRps,
+          proximoNumeroRps: ctx.activeCompany.proximoNumeroRps,
+          aliquotaIssPadrao: ctx.activeCompany.aliquotaIssPadrao,
+          ambienteFiscal: ctx.activeCompany.ambienteFiscal,
+          contadorEmail: ctx.activeCompany.contadorEmail ?? '',
+          whatsappPadrao: ctx.activeCompany.whatsappPadrao ?? '',
+          certificadoNome: ctx.activeCompany.certificadoNome,
+          temCertificado: Boolean(ctx.activeCompany.certificadoPfxEnc),
+          lgpdAceitoEm: ctx.activeCompany.lgpdAceitoEm
+            ? ctx.activeCompany.lgpdAceitoEm.toISOString()
+            : null,
+        }}
+        integrations={{
+          drive: isDriveConfigured(),
+          email: getEmailProvider(),
+          whatsapp: getWhatsappProvider(),
+          fiscal: getActiveFiscalProvider(),
+        }}
+      />
+    </div>
+  );
+}

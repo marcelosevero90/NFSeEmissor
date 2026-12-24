@@ -1,0 +1,234 @@
+export const INIT_DDL = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  email_verified_at TIMESTAMPTZ,
+  is_super_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  blocked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  code TEXT,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS auth_tokens_user_idx ON auth_tokens(user_id);
+
+CREATE TABLE IF NOT EXISTS plans (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  tagline TEXT NOT NULL,
+  price_cents INTEGER NOT NULL,
+  monthly_limit INTEGER NOT NULL,
+  features_json TEXT NOT NULL,
+  recommended BOOLEAN NOT NULL DEFAULT FALSE,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS companies (
+  id TEXT PRIMARY KEY,
+  cnpj TEXT NOT NULL,
+  razao_social TEXT NOT NULL,
+  nome_fantasia TEXT,
+  inscricao_municipal TEXT,
+  cnae_principal TEXT,
+  regime_tributario TEXT NOT NULL DEFAULT 'simples_nacional',
+  email TEXT,
+  telefone TEXT,
+  cep TEXT,
+  logradouro TEXT,
+  numero TEXT,
+  complemento TEXT,
+  bairro TEXT,
+  cidade TEXT,
+  uf TEXT,
+  cod_ibge TEXT,
+  serie_rps TEXT NOT NULL DEFAULT '1',
+  proximo_numero_rps INTEGER NOT NULL DEFAULT 1,
+  aliquota_iss_padrao DOUBLE PRECISION NOT NULL DEFAULT 2.0,
+  ambiente_fiscal TEXT NOT NULL DEFAULT 'homologacao',
+  certificado_nome TEXT,
+  certificado_pfx_enc TEXT,
+  certificado_senha_enc TEXT,
+  certificado_validade TIMESTAMPTZ,
+  contador_email TEXT,
+  whatsapp_padrao TEXT,
+  lgpd_aceito_em TIMESTAMPTZ,
+  lgpd_versao TEXT NOT NULL DEFAULT '2026.1',
+  blocked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS companies_cnpj_idx ON companies(cnpj);
+
+CREATE TABLE IF NOT EXISTS company_members (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'owner',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS company_members_unique_idx ON company_members(company_id, user_id);
+CREATE INDEX IF NOT EXISTS company_members_user_idx ON company_members(user_id);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  plan_id TEXT NOT NULL REFERENCES plans(id),
+  status TEXT NOT NULL DEFAULT 'pending',
+  provider TEXT NOT NULL DEFAULT 'sandbox',
+  external_id TEXT,
+  init_point_url TEXT,
+  monthly_limit INTEGER NOT NULL,
+  current_period_start TIMESTAMPTZ NOT NULL,
+  current_period_end TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS subscriptions_company_idx ON subscriptions(company_id);
+
+CREATE TABLE IF NOT EXISTS lc116_services (
+  codigo TEXT PRIMARY KEY,
+  descricao TEXT NOT NULL,
+  categoria TEXT NOT NULL,
+  codigo_nbs TEXT NOT NULL,
+  cnae_sugerido TEXT NOT NULL,
+  aliquota_iss_sugerida DOUBLE PRECISION NOT NULL DEFAULT 2.0,
+  retencao_ir_sugerida DOUBLE PRECISION NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS service_presets (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  codigo_lc116 TEXT NOT NULL,
+  codigo_nbs TEXT,
+  cnae TEXT,
+  descricao_padrao TEXT NOT NULL,
+  valor_sugerido DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_iss DOUBLE PRECISION NOT NULL DEFAULT 2.0,
+  iss_retido BOOLEAN NOT NULL DEFAULT FALSE,
+  aliquota_ir DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_pis DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_cofins DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_csll DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_inss DOUBLE PRECISION NOT NULL DEFAULT 0,
+  favorito BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS service_presets_company_idx ON service_presets(company_id);
+
+CREATE TABLE IF NOT EXISTS customers (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  tipo_pessoa TEXT NOT NULL DEFAULT 'PJ',
+  documento TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  nome_fantasia TEXT,
+  inscricao_municipal TEXT,
+  email TEXT,
+  telefone_whatsapp TEXT,
+  cep TEXT,
+  logradouro TEXT,
+  numero TEXT,
+  complemento TEXT,
+  bairro TEXT,
+  cidade TEXT,
+  uf TEXT,
+  cod_ibge TEXT,
+  observacoes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS customers_company_idx ON customers(company_id);
+CREATE INDEX IF NOT EXISTS customers_doc_idx ON customers(company_id, documento);
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  service_preset_id TEXT,
+  numero INTEGER NOT NULL,
+  serie TEXT NOT NULL DEFAULT '1',
+  chave_acesso TEXT NOT NULL,
+  codigo_verificacao TEXT NOT NULL,
+  competencia TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'autorizada',
+  ambiente TEXT NOT NULL DEFAULT 'homologacao',
+  provedor_fiscal TEXT NOT NULL DEFAULT 'simulation',
+  tomador_nome TEXT NOT NULL,
+  tomador_documento TEXT NOT NULL,
+  tomador_email TEXT,
+  tomador_whatsapp TEXT,
+  codigo_lc116 TEXT NOT NULL,
+  codigo_nbs TEXT,
+  discriminacao TEXT NOT NULL,
+  valor_servicos DOUBLE PRECISION NOT NULL,
+  aliquota_iss DOUBLE PRECISION NOT NULL DEFAULT 2.0,
+  valor_iss DOUBLE PRECISION NOT NULL DEFAULT 0,
+  iss_retido BOOLEAN NOT NULL DEFAULT FALSE,
+  valor_ir DOUBLE PRECISION NOT NULL DEFAULT 0,
+  valor_pis DOUBLE PRECISION NOT NULL DEFAULT 0,
+  valor_cofins DOUBLE PRECISION NOT NULL DEFAULT 0,
+  valor_csll DOUBLE PRECISION NOT NULL DEFAULT 0,
+  valor_inss DOUBLE PRECISION NOT NULL DEFAULT 0,
+  valor_liquido DOUBLE PRECISION NOT NULL,
+  xml_content TEXT NOT NULL,
+  xml_storage_provider TEXT NOT NULL DEFAULT 'local',
+  drive_file_id TEXT,
+  drive_web_view_link TEXT,
+  public_token TEXT NOT NULL UNIQUE,
+  whatsapp_enviado_em TIMESTAMPTZ,
+  email_enviado_em TIMESTAMPTZ,
+  emitido_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  cancelado_em TIMESTAMPTZ,
+  motivo_cancelamento TEXT
+);
+CREATE INDEX IF NOT EXISTS invoices_company_idx ON invoices(company_id);
+CREATE INDEX IF NOT EXISTS invoices_company_comp_idx ON invoices(company_id, competencia);
+CREATE INDEX IF NOT EXISTS invoices_public_token_idx ON invoices(public_token);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  company_id TEXT,
+  user_id TEXT,
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id TEXT,
+  metadata_json TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS audit_logs_company_idx ON audit_logs(company_id);
+CREATE INDEX IF NOT EXISTS audit_logs_user_idx ON audit_logs(user_id);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  subscription_id TEXT REFERENCES subscriptions(id) ON DELETE SET NULL,
+  plan_id TEXT NOT NULL REFERENCES plans(id),
+  amount_cents INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  provider TEXT NOT NULL DEFAULT 'mercadopago',
+  external_id TEXT,
+  due_date TIMESTAMPTZ,
+  paid_at TIMESTAMPTZ,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS payments_company_idx ON payments(company_id);
+CREATE INDEX IF NOT EXISTS payments_status_idx ON payments(status);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_super_admin BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;
+`;

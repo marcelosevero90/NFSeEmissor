@@ -1,0 +1,94 @@
+import { NextResponse } from 'next/server';
+import { eq } from 'drizzle-orm';
+import { getDb } from '@/db';
+import { plans, subscriptions, payments } from '@/db/schema';
+import { getAuthContext, logAudit } from '@/lib/auth';
+import { newId } from '@/lib/crypto';
+import { createMercadoPagoSubscription } from '@/lib/billing/mercadopago';
+
+export async function POST(req: Request) {
+  try {
+    const ctx = await getAuthContext();
+    if (!ctx) {
+      return NextResponse.json({ error: 'Faça login ou crie sua conta para assinar um plano.' }, { status: 401 });
+    }
+
+    const { planId } = (await req.json()) as { planId?: string };
+    if (!planId) {
+      return NextResponse.json({ error: 'Plano não informado.' }, { status: 400 });
+    }
+
+    const db = await getDb();
+    const [plan] = await db.select().from(plans).where(eq(plans.id, planId)).limit(1);
+    if (!plan) {
+      return NextResponse.json({ error: 'Plano não encontrado.' }, { status: 404 });
+    }
+
+    const baseUrl =
+      process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, '') ||
+      req.headers.get('origin')?.replace(/\/$/, '') ||
+      'http://localhost:3010';
+
+    const mp = await createMercadoPagoSubscription({
+      companyId: ctx.activeCompany.id,
+      payerEmail: ctx.user.email,
+      planId: plan.id,
+      planName: plan.name,
+      priceCents: plan.priceCents,
+      backUrl: `${baseUrl}/app`,
+    });
+
+    const now = new Date();
+    const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const subscriptionId = newId('sub');
+
+    await db.insert(subscriptions).values({
+      id: subscriptionId,
+      companyId: ctx.activeCompany.id,
+      planId: plan.id,
+      status: mp.status,
+      provider: mp.provider,
+      externalId: mp.externalId,
+      initPointUrl: mp.initPointUrl,
+      monthlyLimit: plan.monthlyLimit,
+      currentPeriodStart: now,
+      currentPeriodEnd: periodEnd,
+    });
+
+    await db.insert(payments).values({
+      id: newId('pay'),
+      companyId: ctx.activeCompany.id,
+      subscriptionId,
+      planId: plan.id,
+      amountCents: plan.priceCents,
+      status: mp.status === 'active' ? 'paid' : 'pending',
+      provider: mp.provider,
+      externalId: mp.externalId,
+      dueDate: now,
+      paidAt: mp.status === 'active' ? now : null,
+      notes: mp.provider === 'sandbox' ? 'Pagamento simulado (Sandbox)' : 'Assinatura Mercado Pago',
+    });
+
+    await logAudit({
+      companyId: ctx.activeCompany.id,
+      userId: ctx.user.id,
+      action: 'SUBSCRIBE_PLAN',
+      entity: 'subscription',
+      entityId: mp.externalId,
+      metadata: { planId: plan.id, provider: mp.provider, status: mp.status },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      provider: mp.provider,
+      status: mp.status,
+      redirectUrl: mp.initPointUrl,
+    });
+  } catch (err) {
+    console.error('Erro em POST /api/billing/checkout:', err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Erro ao iniciar pagamento.' },
+      { status: 500 }
+    );
+  }
+}

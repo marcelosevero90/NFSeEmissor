@@ -1,0 +1,813 @@
+'use client';
+
+import { useState, useMemo } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  UserPlus,
+  Search,
+  Loader2,
+  CheckCircle2,
+  MessageCircle,
+  Mail,
+  ExternalLink,
+  Download,
+  FilePlus2,
+} from 'lucide-react';
+import {
+  formatBRL,
+  formatDocument,
+  formatCnpj,
+  formatCpf,
+  formatCep,
+  formatPhone,
+  onlyDigits,
+} from '@/lib/validators';
+import { NativeDialog } from './NativeDialog';
+
+interface CustomerOption {
+  id: string;
+  tipoPessoa: string;
+  documento: string;
+  nome: string;
+  email: string | null;
+  telefoneWhatsapp: string | null;
+  cidade: string | null;
+  uf: string | null;
+}
+
+interface ServiceOption {
+  id: string;
+  nome: string;
+  codigoLc116: string;
+  codigoNbs: string;
+  descricaoPadrao: string;
+  valorSugerido: number;
+  aliquotaIss: number;
+  issRetido: boolean;
+  aliquotaIr: number;
+  aliquotaPis: number;
+  aliquotaCofins: number;
+  aliquotaCsll: number;
+  aliquotaInss: number;
+}
+
+interface EmittedSummary {
+  id: string;
+  numero: number;
+  chaveAcesso: string;
+  codigoVerificacao: string;
+  valorServicos: number;
+  valorLiquido: number;
+  publicUrl: string;
+  whatsappShareUrl: string;
+  whatsappDispatched: boolean;
+  emailDispatched: boolean;
+  xmlStorageProvider: string;
+}
+
+export function EmitirClient(props: {
+  initialCustomers: CustomerOption[];
+  services: ServiceOption[];
+  defaultAliquotaIss: number;
+  preselectedCustomerId: string;
+  repeatData: {
+    customerId: string;
+    codigoLc116: string;
+    codigoNbs: string;
+    discriminacao: string;
+    valorServicos: number;
+    aliquotaIss: number;
+    issRetido: boolean;
+  } | null;
+  usageThisMonth: number;
+  monthlyLimit: number;
+}) {
+  const router = useRouter();
+  const [customers, setCustomers] = useState(props.initialCustomers);
+
+  const firstSvc = props.services[0];
+  const [customerId, setCustomerId] = useState(
+    props.preselectedCustomerId || props.initialCustomers[0]?.id || ''
+  );
+  const [servicePresetId, setServicePresetId] = useState(props.repeatData ? '' : firstSvc?.id || '');
+  const [codigoLc116, setCodigoLc116] = useState(
+    props.repeatData?.codigoLc116 || firstSvc?.codigoLc116 || '17.01'
+  );
+  const [codigoNbs, setCodigoNbs] = useState(
+    props.repeatData?.codigoNbs || firstSvc?.codigoNbs || ''
+  );
+  const [discriminacao, setDiscriminacao] = useState(
+    props.repeatData?.discriminacao || firstSvc?.descricaoPadrao || ''
+  );
+  const [valorStr, setValorStr] = useState(
+    props.repeatData?.valorServicos
+      ? String(props.repeatData.valorServicos)
+      : firstSvc?.valorSugerido
+      ? String(firstSvc.valorSugerido)
+      : ''
+  );
+  const [aliquotaIss, setAliquotaIss] = useState(
+    props.repeatData?.aliquotaIss ?? firstSvc?.aliquotaIss ?? props.defaultAliquotaIss
+  );
+  const [issRetido, setIssRetido] = useState(props.repeatData?.issRetido ?? firstSvc?.issRetido ?? false);
+  const [aliquotaIr, setAliquotaIr] = useState(firstSvc?.aliquotaIr ?? 0);
+  const [aliquotaPis, setAliquotaPis] = useState(firstSvc?.aliquotaPis ?? 0);
+  const [aliquotaCofins, setAliquotaCofins] = useState(firstSvc?.aliquotaCofins ?? 0);
+  const [aliquotaCsll, setAliquotaCsll] = useState(firstSvc?.aliquotaCsll ?? 0);
+  const [aliquotaInss, setAliquotaInss] = useState(firstSvc?.aliquotaInss ?? 0);
+  const [showRetencoes, setShowRetencoes] = useState(false);
+
+  const [enviarEmail, setEnviarEmail] = useState(true);
+  const [enviarWhatsapp, setEnviarWhatsapp] = useState(true);
+
+  const [emitting, setEmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [emitted, setEmitted] = useState<EmittedSummary | null>(null);
+
+  // Modal de cadastro rápido de cliente
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  const [qcLoading, setQcLoading] = useState(false);
+  const [qcLookingUp, setQcLookingUp] = useState(false);
+  const [qcError, setQcError] = useState('');
+  const [qc, setQc] = useState({
+    tipoPessoa: 'PJ' as 'PJ' | 'PF',
+    documento: '',
+    nome: '',
+    email: '',
+    telefoneWhatsapp: '',
+    cep: '',
+    logradouro: '',
+    numero: '',
+    bairro: '',
+    cidade: '',
+    uf: '',
+    codIbge: '',
+  });
+
+  function applyService(svcId: string) {
+    setServicePresetId(svcId);
+    const s = props.services.find((x) => x.id === svcId);
+    if (!s) return;
+    setCodigoLc116(s.codigoLc116);
+    setCodigoNbs(s.codigoNbs);
+    setDiscriminacao(s.descricaoPadrao);
+    if (s.valorSugerido > 0) setValorStr(String(s.valorSugerido));
+    setAliquotaIss(s.aliquotaIss);
+    setIssRetido(s.issRetido);
+    setAliquotaIr(s.aliquotaIr);
+    setAliquotaPis(s.aliquotaPis);
+    setAliquotaCofins(s.aliquotaCofins);
+    setAliquotaCsll(s.aliquotaCsll);
+    setAliquotaInss(s.aliquotaInss);
+  }
+
+  const valorNum = useMemo(() => {
+    const cleaned = valorStr.replace(/\./g, '').replace(',', '.');
+    const parsed = Number(valorStr.includes(',') ? cleaned : valorStr);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }, [valorStr]);
+
+  const preview = useMemo(() => {
+    const iss = (valorNum * aliquotaIss) / 100;
+    const ir = (valorNum * aliquotaIr) / 100;
+    const pis = (valorNum * aliquotaPis) / 100;
+    const cofins = (valorNum * aliquotaCofins) / 100;
+    const csll = (valorNum * aliquotaCsll) / 100;
+    const inss = (valorNum * aliquotaInss) / 100;
+    const retencoes = (issRetido ? iss : 0) + ir + pis + cofins + csll + inss;
+    return {
+      iss,
+      retencoes,
+      liquido: Math.max(0, valorNum - retencoes),
+    };
+  }, [valorNum, aliquotaIss, issRetido, aliquotaIr, aliquotaPis, aliquotaCofins, aliquotaCsll, aliquotaInss]);
+
+  async function lookupQuickCnpj(raw?: string) {
+    const digits = onlyDigits(raw ?? qc.documento);
+    if (digits.length !== 14) return;
+    setQcLookingUp(true);
+    setQcError('');
+    try {
+      const res = await fetch(`/api/lookup/cnpj/${digits}`);
+      const d = await res.json();
+      if (!res.ok) {
+        setQcError(d.error || 'CNPJ não encontrado.');
+        return;
+      }
+      setQc((p) => ({
+        ...p,
+        documento: formatCnpj(digits),
+        nome: d.razaoSocial || p.nome,
+        email: d.email || p.email,
+        telefoneWhatsapp: d.telefone ? formatPhone(d.telefone) : p.telefoneWhatsapp,
+        cep: d.cep ? formatCep(d.cep) : p.cep,
+        logradouro: d.logradouro || p.logradouro,
+        numero: d.numero || p.numero,
+        bairro: d.bairro || p.bairro,
+        cidade: d.cidade || p.cidade,
+        uf: d.uf || p.uf,
+        codIbge: d.codIbge || p.codIbge,
+      }));
+    } finally {
+      setQcLookingUp(false);
+    }
+  }
+
+  async function lookupQuickCep(raw?: string) {
+    const digits = onlyDigits(raw ?? qc.cep);
+    if (digits.length !== 8) return;
+    const res = await fetch(`/api/lookup/cep/${digits}`);
+    if (!res.ok) return;
+    const d = await res.json();
+    setQc((p) => ({
+      ...p,
+      cep: formatCep(digits),
+      logradouro: d.logradouro || p.logradouro,
+      bairro: d.bairro || p.bairro,
+      cidade: d.cidade || p.cidade,
+      uf: d.uf || p.uf,
+      codIbge: d.codIbge || p.codIbge,
+    }));
+  }
+
+  async function handleSaveQuickCustomer(e: React.FormEvent) {
+    e.preventDefault();
+    setQcLoading(true);
+    setQcError('');
+    try {
+      const res = await fetch('/api/customers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(qc),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setQcError(d.error || 'Erro ao salvar cliente.');
+        return;
+      }
+      const created = d.customer as CustomerOption;
+      setCustomers((prev) => [created, ...prev]);
+      setCustomerId(created.id);
+      setNewCustomerOpen(false);
+      setQc({
+        tipoPessoa: 'PJ',
+        documento: '',
+        nome: '',
+        email: '',
+        telefoneWhatsapp: '',
+        cep: '',
+        logradouro: '',
+        numero: '',
+        bairro: '',
+        cidade: '',
+        uf: '',
+        codIbge: '',
+      });
+    } finally {
+      setQcLoading(false);
+    }
+  }
+
+  async function handleEmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (!customerId) {
+      setError('Selecione ou cadastre um cliente antes de emitir.');
+      return;
+    }
+    if (valorNum <= 0) {
+      setError('Informe um valor maior que zero.');
+      return;
+    }
+    setEmitting(true);
+    try {
+      const res = await fetch('/api/invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerId,
+          servicePresetId: servicePresetId || null,
+          codigoLc116,
+          codigoNbs,
+          discriminacao,
+          valorServicos: valorNum,
+          aliquotaIss,
+          issRetido,
+          aliquotaIr,
+          aliquotaPis,
+          aliquotaCofins,
+          aliquotaCsll,
+          aliquotaInss,
+          enviarEmail,
+          enviarWhatsapp,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || 'Erro ao emitir NFS-e.');
+        return;
+      }
+      setEmitted(d.invoice);
+      router.refresh();
+    } catch {
+      setError('Erro de comunicação ao emitir a nota.');
+    } finally {
+      setEmitting(false);
+    }
+  }
+
+  const selectedCustomer = customers.find((c) => c.id === customerId);
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Emitir NFS-e</h1>
+          <p className="text-sm text-[#525866]">
+            Uso no mês: <span className="font-mono font-semibold tabular">{props.usageThisMonth}/{props.monthlyLimit}</span> notas
+          </p>
+        </div>
+        <Link href="/app" className="text-sm font-medium text-[#525866] hover:text-[#14181f]">
+          Voltar ao painel
+        </Link>
+      </div>
+
+      {error && (
+        <div role="alert" className="p-3.5 rounded-lg bg-[#fef3f2] border border-[#f5ccc8] text-sm text-[#b42318]">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleEmit} className="space-y-5">
+        {/* Passo 1: Cliente */}
+        <section className="card p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#525866]">
+              1. Cliente (tomador)
+            </h2>
+            <button
+              type="button"
+              onClick={() => setNewCustomerOpen(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f6e56] hover:underline cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" aria-hidden="true" />
+              Novo cliente rápido
+            </button>
+          </div>
+
+          {customers.length === 0 ? (
+            <div className="p-4 rounded-lg bg-[#faf9f5] border border-dashed border-[#cfc9bc] text-center space-y-2.5">
+              <p className="text-sm text-[#525866]">Você ainda não cadastrou nenhum cliente.</p>
+              <button
+                type="button"
+                onClick={() => setNewCustomerOpen(true)}
+                className="btn-primary text-sm"
+              >
+                <UserPlus className="w-4 h-4" aria-hidden="true" />
+                Cadastrar primeiro cliente (busca CNPJ)
+              </button>
+            </div>
+          ) : (
+            <>
+              <label htmlFor="emit-customer" className="visually-hidden">Selecione o cliente</label>
+              <select
+                id="emit-customer"
+                required
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="input-field"
+              >
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome} — {formatDocument(c.documento)}
+                  </option>
+                ))}
+              </select>
+              {selectedCustomer && (
+                <p className="text-xs text-[#6e7582]">
+                  {selectedCustomer.cidade ? `${selectedCustomer.cidade}/${selectedCustomer.uf} • ` : ''}
+                  {selectedCustomer.email || 'Sem e-mail'} •{' '}
+                  {selectedCustomer.telefoneWhatsapp ? formatPhone(selectedCustomer.telefoneWhatsapp) : 'Sem WhatsApp'}
+                </p>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* Passo 2: Serviço e Valor */}
+        <section className="card p-5 space-y-4">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-[#525866]">
+            2. Serviço e valor
+          </h2>
+
+          {props.services.length > 0 && (
+            <div>
+              <label htmlFor="emit-service" className="field-label">Usar serviço favorito</label>
+              <select
+                id="emit-service"
+                value={servicePresetId}
+                onChange={(e) => applyService(e.target.value)}
+                className="input-field"
+              >
+                <option value="">Personalizar manualmente</option>
+                {props.services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nome} (LC 116: {s.codigoLc116})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="grid sm:grid-cols-12 gap-4">
+            <div className="sm:col-span-5">
+              <label htmlFor="emit-valor" className="field-label">Valor dos serviços (R$) *</label>
+              <input
+                id="emit-valor"
+                type="text"
+                inputMode="decimal"
+                required
+                value={valorStr}
+                onChange={(e) => setValorStr(e.target.value.replace(/[^\d.,]/g, ''))}
+                placeholder="0,00"
+                className="input-field font-mono text-xl font-bold tabular text-[#0f6e56]"
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <label htmlFor="emit-lc116" className="field-label">Código LC 116 *</label>
+              <input
+                id="emit-lc116"
+                required
+                value={codigoLc116}
+                onChange={(e) => setCodigoLc116(e.target.value)}
+                className="input-field font-mono"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label htmlFor="emit-iss" className="field-label">ISS (%)</label>
+              <input
+                id="emit-iss"
+                type="number"
+                step="0.01"
+                min="0"
+                max="5"
+                value={aliquotaIss}
+                onChange={(e) => setAliquotaIss(Number(e.target.value))}
+                className="input-field font-mono tabular"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="emit-desc" className="field-label">Descrição que sai na nota *</label>
+            <textarea
+              id="emit-desc"
+              required
+              minLength={5}
+              value={discriminacao}
+              onChange={(e) => setDiscriminacao(e.target.value)}
+              placeholder="Ex: Serviços de consultoria técnica referente a dezembro/2026."
+              className="input-field"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <label className="inline-flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={issRetido}
+                onChange={(e) => setIssRetido(e.target.checked)}
+                className="w-4 h-4 accent-[#0f6e56]"
+              />
+              ISS retido pelo cliente
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowRetencoes((v) => !v)}
+              className="text-xs font-semibold text-[#0f6e56] hover:underline cursor-pointer"
+            >
+              {showRetencoes ? 'Ocultar retenções federais' : 'Informar retenções (IR, PIS, COFINS, CSLL, INSS)'}
+            </button>
+          </div>
+
+          {showRetencoes && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-3.5 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
+              {[
+                ['IR (%)', aliquotaIr, setAliquotaIr],
+                ['PIS (%)', aliquotaPis, setAliquotaPis],
+                ['COFINS (%)', aliquotaCofins, setAliquotaCofins],
+                ['CSLL (%)', aliquotaCsll, setAliquotaCsll],
+                ['INSS (%)', aliquotaInss, setAliquotaInss],
+              ].map(([label, val, setter]) => (
+                <div key={label as string}>
+                  <label className="text-[11px] font-semibold text-[#525866] block mb-1">
+                    {label as string}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="20"
+                    value={val as number}
+                    onChange={(e) => (setter as (n: number) => void)(Number(e.target.value))}
+                    className="input-field min-h-[38px] text-sm font-mono tabular"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Resumo ao vivo */}
+          <div className="grid grid-cols-3 gap-3 p-4 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
+            <div>
+              <p className="text-[11px] font-semibold uppercase text-[#6e7582]">ISS estimado</p>
+              <p className="text-sm sm:text-base font-mono font-semibold tabular mt-0.5">{formatBRL(preview.iss)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase text-[#6e7582]">Retenções</p>
+              <p className="text-sm sm:text-base font-mono font-semibold tabular mt-0.5">{formatBRL(preview.retencoes)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase text-[#0f6e56]">Valor líquido</p>
+              <p className="text-sm sm:text-base font-mono font-bold tabular text-[#0f6e56] mt-0.5">{formatBRL(preview.liquido)}</p>
+            </div>
+          </div>
+        </section>
+
+        {/* Passo 3: Envio automático */}
+        <section className="card p-5 space-y-3">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-[#525866]">
+            3. Entrega ao cliente
+          </h2>
+          <div className="flex flex-col sm:flex-row gap-4">
+            <label className="inline-flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={enviarEmail}
+                onChange={(e) => setEnviarEmail(e.target.checked)}
+                className="w-4 h-4 accent-[#0f6e56]"
+              />
+              Enviar link + XML por e-mail
+            </label>
+            <label className="inline-flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={enviarWhatsapp}
+                onChange={(e) => setEnviarWhatsapp(e.target.checked)}
+                className="w-4 h-4 accent-[#0f6e56]"
+              />
+              Preparar/enviar link por WhatsApp
+            </label>
+          </div>
+        </section>
+
+        <button
+          type="submit"
+          disabled={emitting || customers.length === 0}
+          className="btn-primary w-full min-h-[52px] text-base"
+        >
+          <FilePlus2 className="w-5 h-5" aria-hidden="true" />
+          {emitting ? 'Emitindo e salvando XML...' : `Emitir NFS-e de ${formatBRL(valorNum)}`}
+        </button>
+      </form>
+
+      {/* Dialog: Cadastro rápido de cliente */}
+      <NativeDialog
+        open={newCustomerOpen}
+        onClose={() => setNewCustomerOpen(false)}
+        title="Cadastrar cliente rápido"
+      >
+        <form onSubmit={handleSaveQuickCustomer} className="space-y-4">
+          {qcError && (
+            <div role="alert" className="p-3 rounded-lg bg-[#fef3f2] border border-[#f5ccc8] text-xs text-[#b42318]">
+              {qcError}
+            </div>
+          )}
+          <div className="flex gap-4">
+            <label className="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
+              <input
+                type="radio"
+                name="qc-tipo"
+                checked={qc.tipoPessoa === 'PJ'}
+                onChange={() => setQc((p) => ({ ...p, tipoPessoa: 'PJ', documento: '' }))}
+                className="accent-[#0f6e56]"
+              />
+              Pessoa Jurídica (CNPJ)
+            </label>
+            <label className="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
+              <input
+                type="radio"
+                name="qc-tipo"
+                checked={qc.tipoPessoa === 'PF'}
+                onChange={() => setQc((p) => ({ ...p, tipoPessoa: 'PF', documento: '' }))}
+                className="accent-[#0f6e56]"
+              />
+              Pessoa Física (CPF)
+            </label>
+          </div>
+
+          <div className="flex gap-2 items-end">
+            <div className="flex-1">
+              <label htmlFor="qc-doc" className="field-label">
+                {qc.tipoPessoa === 'PJ' ? 'CNPJ *' : 'CPF *'}
+              </label>
+              <input
+                id="qc-doc"
+                required
+                inputMode="numeric"
+                value={qc.documento}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (qc.tipoPessoa === 'PJ') {
+                    const masked = formatCnpj(raw);
+                    setQc((p) => ({ ...p, documento: masked }));
+                    if (onlyDigits(masked).length === 14) lookupQuickCnpj(masked);
+                  } else {
+                    setQc((p) => ({ ...p, documento: formatCpf(raw) }));
+                  }
+                }}
+                placeholder={qc.tipoPessoa === 'PJ' ? '00.000.000/0001-00' : '000.000.000-00'}
+                className="input-field font-mono tabular"
+              />
+            </div>
+            {qc.tipoPessoa === 'PJ' && (
+              <button
+                type="button"
+                onClick={() => lookupQuickCnpj()}
+                disabled={qcLookingUp}
+                className="btn-secondary min-h-[46px]"
+              >
+                {qcLookingUp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                Buscar
+              </button>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="qc-nome" className="field-label">Nome ou Razão Social *</label>
+            <input
+              id="qc-nome"
+              required
+              value={qc.nome}
+              onChange={(e) => setQc((p) => ({ ...p, nome: e.target.value }))}
+              className="input-field"
+            />
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="qc-email" className="field-label">E-mail (para enviar a NF)</label>
+              <input
+                id="qc-email"
+                type="email"
+                value={qc.email}
+                onChange={(e) => setQc((p) => ({ ...p, email: e.target.value }))}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label htmlFor="qc-wa" className="field-label">WhatsApp</label>
+              <input
+                id="qc-wa"
+                type="tel"
+                value={qc.telefoneWhatsapp}
+                onChange={(e) => setQc((p) => ({ ...p, telefoneWhatsapp: formatPhone(e.target.value) }))}
+                placeholder="(11) 99999-9999"
+                className="input-field font-mono tabular"
+              />
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="qc-cep" className="field-label">CEP</label>
+              <input
+                id="qc-cep"
+                inputMode="numeric"
+                value={qc.cep}
+                onChange={(e) => {
+                  const masked = formatCep(e.target.value);
+                  setQc((p) => ({ ...p, cep: masked }));
+                  if (onlyDigits(masked).length === 8) lookupQuickCep(masked);
+                }}
+                placeholder="00000-000"
+                className="input-field font-mono tabular"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="qc-cidade" className="field-label">Cidade / UF</label>
+              <div className="flex gap-2">
+                <input
+                  id="qc-cidade"
+                  value={qc.cidade}
+                  onChange={(e) => setQc((p) => ({ ...p, cidade: e.target.value }))}
+                  placeholder="Cidade"
+                  className="input-field flex-1"
+                />
+                <input
+                  maxLength={2}
+                  aria-label="UF"
+                  value={qc.uf}
+                  onChange={(e) => setQc((p) => ({ ...p, uf: e.target.value.toUpperCase() }))}
+                  placeholder="UF"
+                  className="input-field w-16 uppercase text-center"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setNewCustomerOpen(false)} className="btn-secondary">
+              Cancelar
+            </button>
+            <button type="submit" disabled={qcLoading} className="btn-primary">
+              {qcLoading ? 'Salvando...' : 'Salvar e usar na nota'}
+            </button>
+          </div>
+        </form>
+      </NativeDialog>
+
+      {/* Dialog: Sucesso na emissão */}
+      <NativeDialog
+        open={Boolean(emitted)}
+        onClose={() => {
+          setEmitted(null);
+          router.push('/app');
+        }}
+        title={emitted ? `NFS-e nº ${emitted.numero} emitida!` : 'Nota emitida'}
+      >
+        {emitted && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-lg bg-[#ecf6f2] border border-[#bdded3] flex items-center gap-3">
+              <CheckCircle2 className="w-7 h-7 text-[#0f6e56] shrink-0" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-bold text-[#0f6e56]">
+                  Valor: <span className="font-mono">{formatBRL(emitted.valorServicos)}</span>
+                </p>
+                <p className="text-xs text-[#374151] mt-0.5">
+                  XML arquivado ({emitted.xmlStorageProvider === 'google_drive' ? 'Google Drive' : 'Armazenamento local + nuvem'}).
+                </p>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              <a
+                href={emitted.whatsappShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary w-full text-sm"
+              >
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                {emitted.whatsappDispatched ? 'Abrir no WhatsApp' : 'Enviar no WhatsApp'}
+              </a>
+              <a
+                href={emitted.publicUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary w-full text-sm"
+              >
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                Ver DANFSE / PDF
+              </a>
+              <a
+                href={`/api/invoices/${emitted.id}/xml`}
+                className="btn-secondary w-full text-sm"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                Baixar XML
+              </a>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch(`/api/invoices/${emitted.id}/send-email`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                  if (res.ok) alert('E-mail processado!');
+                }}
+                className="btn-secondary w-full text-sm"
+              >
+                <Mail className="w-4 h-4" aria-hidden="true" />
+                {emitted.emailDispatched ? 'Reenviar e-mail' : 'Enviar por e-mail'}
+              </button>
+            </div>
+
+            <div className="pt-2 border-t border-[#e4e1d8] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmitted(null);
+                  setValorStr('');
+                }}
+                className="btn-secondary text-sm"
+              >
+                Emitir outra nota
+              </button>
+              <Link href="/app" className="btn-primary text-sm">
+                Ir ao painel
+              </Link>
+            </div>
+          </div>
+        )}
+      </NativeDialog>
+    </div>
+  );
+}

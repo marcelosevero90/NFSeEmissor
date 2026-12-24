@@ -1,0 +1,359 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import {
+  LayoutDashboard,
+  FilePlus2,
+  Users,
+  BriefcaseBusiness,
+  Building2,
+  Settings,
+  LogOut,
+  CreditCard,
+  ShieldCheck,
+  ShieldAlert,
+  Clock,
+  MailWarning,
+  LayoutGrid,
+} from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+import { formatCnpj } from '@/lib/validators';
+
+export interface AppShellContext {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    emailVerifiedAt: string | null;
+    isSuperAdmin?: boolean;
+  };
+  companies: Array<{
+    id: string;
+    cnpj: string;
+    razaoSocial: string;
+    nomeFantasia: string | null;
+    cidade: string | null;
+    uf: string | null;
+    role: string;
+  }>;
+  activeCompany: {
+    id: string;
+    cnpj: string;
+    razaoSocial: string;
+    nomeFantasia: string | null;
+    ambienteFiscal: string;
+    blocked?: boolean;
+  };
+  subscription: {
+    planName: string;
+    status: string;
+    monthlyLimit: number;
+  } | null;
+  trialDaysRemaining?: number | null;
+  isSubscriptionExpired?: boolean;
+  usageThisMonth: number;
+}
+
+const NAV_ITEMS = [
+  { href: '/app', label: 'Painel', icon: LayoutDashboard },
+  { href: '/app/emitir', label: 'Emitir', icon: FilePlus2 },
+  { href: '/app/clientes', label: 'Clientes', icon: Users },
+  { href: '/app/servicos', label: 'Serviços', icon: BriefcaseBusiness },
+  { href: '/app/empresas', label: 'Empresas', icon: Building2 },
+  { href: '/app/configuracoes', label: 'Ajustes', icon: Settings },
+];
+
+export function AppShell({
+  context,
+  children,
+}: {
+  context: AppShellContext;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [switching, setSwitching] = useState(false);
+
+  const limit = context.subscription?.monthlyLimit ?? 5;
+  const pct = Math.min(100, Math.round((context.usageThisMonth / Math.max(1, limit)) * 100));
+
+  async function handleSwitchCompany(companyId: string) {
+    if (companyId === context.activeCompany.id) return;
+    setSwitching(true);
+    try {
+      await fetch('/api/companies/switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId }),
+      });
+      router.refresh();
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.push('/login');
+    router.refresh();
+  }
+
+  return (
+    <div className="min-h-dvh flex flex-col lg:flex-row bg-[#f7f6f2]">
+      {/* Sidebar Desktop */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#ffffff] border-r border-[#e4e1d8] sticky top-0 h-dvh">
+        <div className="h-16 px-5 flex items-center border-b border-[#e4e1d8]">
+          <BrandLogo href="/app" />
+        </div>
+
+        {/* Seletor Multi-Empresa */}
+        <div className="p-4 border-b border-[#e4e1d8]">
+          <label htmlFor="company-switch-desktop" className="block text-[11px] font-semibold uppercase tracking-wider text-[#6e7582] mb-1.5">
+            Empresa ativa
+          </label>
+          <select
+            id="company-switch-desktop"
+            value={context.activeCompany.id}
+            disabled={switching}
+            onChange={(e) => handleSwitchCompany(e.target.value)}
+            className="w-full text-sm font-medium bg-[#faf9f5] border border-[#dcd7cb] rounded-lg px-2.5 py-2 text-[#14181f] cursor-pointer"
+          >
+            {context.companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nomeFantasia || c.razaoSocial} ({formatCnpj(c.cnpj).slice(0, 10)}...)
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <nav aria-label="Navegação principal" className="flex-1 p-3 space-y-1 overflow-y-auto">
+          {NAV_ITEMS.map((item) => {
+            const active = item.href === '/app' ? pathname === '/app' : pathname.startsWith(item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  active
+                    ? 'bg-[#ecf6f2] text-[#0f6e56] font-semibold'
+                    : 'text-[#525866] hover:bg-[#f7f6f2] hover:text-[#14181f]'
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+                {item.label}
+              </Link>
+            );
+          })}
+          <Link
+            href="/planos"
+            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#525866] hover:bg-[#f7f6f2] hover:text-[#14181f]"
+          >
+            <CreditCard className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+            Planos e pagamento
+          </Link>
+          {context.user.isSuperAdmin && (
+            <Link
+              href="/admin"
+              className="mt-2 flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold bg-[#f1efe8] text-[#14181f] border border-[#dcd7cb] hover:bg-[#e7e3d9]"
+            >
+              <LayoutGrid className="w-[18px] h-[18px] shrink-0 text-[#0f6e56]" aria-hidden="true" />
+              Painel Admin
+            </Link>
+          )}
+        </nav>
+
+        {/* Medidor de Cota Mensal */}
+        <div className="p-4 border-t border-[#e4e1d8] space-y-3">
+          <div className="bg-[#faf9f5] border border-[#e4e1d8] rounded-lg p-3">
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="font-semibold text-[#14181f]">
+                {context.subscription?.planName ?? 'Teste'}
+              </span>
+              <span className="font-mono tabular text-[#525866]">
+                {context.usageThisMonth}/{limit} notas
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-[#e4e1d8] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${pct >= 90 ? 'bg-[#b42318]' : 'bg-[#0f6e56]'}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <Link
+              href="/planos"
+              className="mt-2 inline-block text-xs font-semibold text-[#0f6e56] hover:underline"
+            >
+              Alterar plano
+            </Link>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#14181f] truncate">{context.user.name}</p>
+              <p className="text-[11px] text-[#6e7582] truncate">{context.user.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sair"
+              aria-label="Sair da conta"
+              className="p-2 rounded-lg text-[#525866] hover:bg-[#f1efe8] hover:text-[#14181f] cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Área Principal */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Topbar Mobile */}
+        <header className="lg:hidden sticky top-0 z-20 bg-[#ffffff] border-b border-[#e4e1d8] px-4 h-14 flex items-center justify-between gap-3">
+          <BrandLogo href="/app" compact />
+          <div className="flex items-center gap-2 min-w-0">
+            {context.user.isSuperAdmin && (
+              <Link
+                href="/admin"
+                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]"
+              >
+                Admin
+              </Link>
+            )}
+            <select
+              aria-label="Trocar empresa ativa"
+              value={context.activeCompany.id}
+              onChange={(e) => handleSwitchCompany(e.target.value)}
+              className="max-w-[155px] truncate text-xs font-medium bg-[#faf9f5] border border-[#dcd7cb] rounded-md px-2 py-1.5 text-[#14181f]"
+            >
+              {context.companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nomeFantasia || c.razaoSocial}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sair"
+              className="p-2 rounded-md text-[#525866] hover:bg-[#f1efe8]"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+
+        {/* Aviso de validação de e-mail se ainda não verificado */}
+        {!context.user.emailVerifiedAt && (
+          <div className="bg-[#fef6e7] border-b border-[#f3d9a8] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#7a4700]">
+            <span className="inline-flex items-center gap-2">
+              <MailWarning className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Confirme seu e-mail <strong>{context.user.email}</strong> para garantir recuperação de senha e recebimento de alertas.
+            </span>
+            <Link href="/verificar-email" className="font-semibold underline whitespace-nowrap">
+              Confirmar agora
+            </Link>
+          </div>
+        )}
+
+        {/* Banner de contagem regressiva dos 7 dias grátis / bloqueio */}
+        {context.activeCompany.blocked ? (
+          <div className="bg-[#fef3f2] border-b border-[#f5ccc8] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#b42318]">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Esta empresa está temporariamente suspensa para emissão de notas.
+            </span>
+            <Link href="/planos" className="font-semibold underline whitespace-nowrap">
+              Ver planos
+            </Link>
+          </div>
+        ) : context.isSubscriptionExpired ? (
+          <div className="bg-[#fef3f2] border-b border-[#f5ccc8] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#b42318]">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {context.subscription?.status === 'trial'
+                ? 'Seu período de 7 dias grátis terminou.'
+                : 'Sua assinatura está pendente ou em atraso.'}{' '}
+              Escolha um plano para continuar emitindo NFS-e.
+            </span>
+            <Link href="/planos" className="font-semibold underline whitespace-nowrap">
+              Assinar agora
+            </Link>
+          </div>
+        ) : context.subscription?.status === 'trial' && context.trialDaysRemaining !== null && context.trialDaysRemaining !== undefined ? (
+          <div className="bg-[#ecf6f2] border-b border-[#bdded3] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#0f6e56]">
+            <span className="inline-flex items-center gap-2">
+              <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Período de teste grátis: restam{' '}
+              <strong className="font-mono">{context.trialDaysRemaining}</strong>{' '}
+              {context.trialDaysRemaining === 1 ? 'dia' : 'dias'} ({context.usageThisMonth}/{limit} notas usadas).
+            </span>
+            <Link href="/planos" className="font-semibold underline whitespace-nowrap">
+              Escolher plano
+            </Link>
+          </div>
+        ) : null}
+
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
+          {children}
+          <footer className="mt-12 pt-5 border-t border-[#e4e1d8] flex flex-wrap items-center justify-between gap-3 text-xs text-[#6e7582]">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
+              Dados protegidos (LGPD) • XMLs mantidos por 5 anos
+            </span>
+            <Link href="/privacidade" className="hover:text-[#14181f] underline">
+              Política de Privacidade e LGPD
+            </Link>
+          </footer>
+        </main>
+      </div>
+
+      {/* Bottom Navigation Mobile (uso com uma mão) */}
+      <nav
+        aria-label="Navegação móvel"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#ffffff] border-t border-[#e4e1d8] px-1 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5"
+      >
+        {[
+          { href: '/app', label: 'Painel', icon: LayoutDashboard },
+          { href: '/app/clientes', label: 'Clientes', icon: Users },
+          { href: '/app/emitir', label: 'Emitir', icon: FilePlus2, primary: true },
+          { href: '/app/servicos', label: 'Serviços', icon: BriefcaseBusiness },
+          { href: '/app/configuracoes', label: 'Ajustes', icon: Settings },
+        ].map((item) => {
+          const active = item.href === '/app' ? pathname === '/app' : pathname.startsWith(item.href);
+          const Icon = item.icon;
+          if (item.primary) {
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex flex-col items-center justify-center -mt-4"
+              >
+                <span className="w-12 h-12 rounded-2xl bg-[#0f6e56] text-white flex items-center justify-center shadow-md">
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-semibold text-[#0f6e56] mt-0.5">{item.label}</span>
+              </Link>
+            );
+          }
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-medium ${
+                active ? 'text-[#0f6e56] font-semibold' : 'text-[#525866]'
+              }`}
+            >
+              <Icon className="w-5 h-5 mb-0.5" aria-hidden="true" />
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

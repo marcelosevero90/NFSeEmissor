@@ -1,0 +1,16 @@
+node_modules
+.next
+out
+.env
+.env.local
+.env*.local
+.local-pgdata
+.local-pgdata-bak
+storage
+anotações-chave-api-gemini-servidores.txt
+anotações-*.txt
+*.log
+.DS_Store
+Thumbs.db
+next-env.d.ts
+*.tsbuildinfo
