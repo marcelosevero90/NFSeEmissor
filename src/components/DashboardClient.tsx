@@ -18,6 +18,7 @@ import {
   Check,
   CheckCircle2,
   AlertCircle,
+  Copy,
 } from 'lucide-react';
 import { formatBRL, formatDateBR, formatDocument } from '@/lib/validators';
 import { StatusBadge } from './StatusBadge';
@@ -452,6 +453,14 @@ export function DashboardClient(props: {
                           <Mail className="w-4 h-4" aria-hidden="true" />
                           <span className="visually-hidden">Enviar nota #{inv.numero} por e-mail</span>
                         </button>
+                        <Link
+                          href={`/app/emitir?repetir=${inv.id}`}
+                          title="Copiar NF (emitir nova nota com os mesmos dados)"
+                          className="p-2 rounded-lg border border-[#e4e1d8] text-[#14181f] hover:bg-[#f1efe8]"
+                        >
+                          <Copy className="w-4 h-4" aria-hidden="true" />
+                          <span className="visually-hidden">Copiar NF #{inv.numero}</span>
+                        </Link>
                         {inv.status === 'autorizada' && (
                           <button
                             type="button"
