@@ -47,6 +47,7 @@ export interface NfseXmlData {
     codigoLc116: string;
     codigoNbs?: string | null;
     discriminacao: string;
+    informacoesComplementares?: string | null;
     valorServicos: number;
     aliquotaIss: number;
     valorIss: number;
@@ -70,6 +71,9 @@ export function buildNfseXml(data: NfseXmlData): string {
     lucro_real: '1',
   };
   const opSimpNac = regimeMap[data.prestador.regimeTributario] ?? '3';
+  const infoComplXml = data.servico.informacoesComplementares?.trim()
+    ? `\n          <infoCompl>\n            <xInfComp>${xmlEsc(data.servico.informacoesComplementares.trim().slice(0, 2000))}</xInfComp>\n          </infoCompl>`
+    : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <NFSe versao="1.00" xmlns="http://www.sped.fazenda.gov.br/nfse">
@@ -141,7 +145,7 @@ export function buildNfseXml(data: NfseXmlData): string {
             <cTribNac>${xmlEsc(data.servico.codigoLc116.replace(/\./g, ''))}</cTribNac>
             <cNBS>${xmlEsc(data.servico.codigoNbs ?? '')}</cNBS>
             <xDescServ>${xmlEsc(data.servico.discriminacao)}</xDescServ>
-          </cServ>
+          </cServ>${infoComplXml}
         </serv>
         <valores>
           <vServPrest>

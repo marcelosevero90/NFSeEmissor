@@ -216,6 +216,12 @@ export const emitInvoiceSchema = z.object({
   codigoLc116: z.string().trim().min(2, 'Informe o código LC 116.'),
   codigoNbs: z.string().trim().optional().nullable(),
   discriminacao: z.string().trim().min(5, 'Descreva o serviço prestado.'),
+  informacoesComplementares: z
+    .string()
+    .trim()
+    .max(2000, 'Informações complementares deve ter no máximo 2.000 caracteres.')
+    .optional()
+    .nullable(),
   valorServicos: z.coerce.number().positive('O valor precisa ser maior que zero.'),
   aliquotaIss: z.coerce.number().min(0).max(5).default(2),
   issRetido: z.boolean().default(false),

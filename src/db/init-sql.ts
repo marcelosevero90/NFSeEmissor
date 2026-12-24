@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   codigo_lc116 TEXT NOT NULL,
   codigo_nbs TEXT,
   discriminacao TEXT NOT NULL,
+  informacoes_complementares TEXT,
   valor_servicos DOUBLE PRECISION NOT NULL,
   aliquota_iss DOUBLE PRECISION NOT NULL DEFAULT 2.0,
   valor_iss DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -231,4 +232,5 @@ CREATE INDEX IF NOT EXISTS payments_status_idx ON payments(status);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_super_admin BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS informacoes_complementares TEXT;
 `;

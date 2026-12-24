@@ -196,6 +196,17 @@ export default async function PublicInvoicePage({
             </div>
           </section>
 
+          {inv.informacoesComplementares && (
+            <section>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6e7582] mb-2">
+                Informações complementares
+              </h2>
+              <div className="p-4 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] text-xs sm:text-sm text-[#374151] whitespace-pre-line leading-relaxed">
+                {inv.informacoesComplementares}
+              </div>
+            </section>
+          )}
+
           <footer className="pt-4 border-t border-[#e4e1d8] text-[11px] text-[#6e7582] break-all">
             <p className="font-mono">Chave de acesso: {inv.chaveAcesso}</p>
             <p className="mt-1">Emitido via Selo NFS</p>

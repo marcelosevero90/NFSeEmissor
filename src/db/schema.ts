@@ -253,6 +253,7 @@ export const invoices = pgTable(
     codigoLc116: text('codigo_lc116').notNull(),
     codigoNbs: text('codigo_nbs'),
     discriminacao: text('discriminacao').notNull(),
+    informacoesComplementares: text('informacoes_complementares'),
     valorServicos: doublePrecision('valor_servicos').notNull(),
     aliquotaIss: doublePrecision('aliquota_iss').notNull().default(2.0),
     valorIss: doublePrecision('valor_iss').notNull().default(0),

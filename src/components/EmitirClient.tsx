@@ -76,6 +76,7 @@ export function EmitirClient(props: {
     codigoLc116: string;
     codigoNbs: string;
     discriminacao: string;
+    informacoesComplementares?: string;
     valorServicos: number;
     aliquotaIss: number;
     issRetido: boolean;
@@ -99,6 +100,9 @@ export function EmitirClient(props: {
   );
   const [discriminacao, setDiscriminacao] = useState(
     props.repeatData?.discriminacao || firstSvc?.descricaoPadrao || ''
+  );
+  const [informacoesComplementares, setInformacoesComplementares] = useState(
+    props.repeatData?.informacoesComplementares || ''
   );
   const [valorStr, setValorStr] = useState(
     props.repeatData?.valorServicos
@@ -291,6 +295,7 @@ export function EmitirClient(props: {
           codigoLc116,
           codigoNbs,
           discriminacao,
+          informacoesComplementares: informacoesComplementares.trim() || null,
           valorServicos: valorNum,
           aliquotaIss,
           issRetido,
@@ -469,6 +474,24 @@ export function EmitirClient(props: {
               onChange={(e) => setDiscriminacao(e.target.value)}
               placeholder="Ex: Serviços de consultoria técnica referente a dezembro/2026."
               className="input-field"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="emit-inf-comp" className="field-label">
+              Informações complementares / Observações (opcional)
+            </label>
+            <span className="field-hint">
+              Sai no bloco oficial &ldquo;Informações Complementares&rdquo; da NFS-e (ex: dados bancários, nº do pedido/contrato, tributos aproximados).
+            </span>
+            <textarea
+              id="emit-inf-comp"
+              maxLength={2000}
+              rows={3}
+              value={informacoesComplementares}
+              onChange={(e) => setInformacoesComplementares(e.target.value)}
+              placeholder="Ex: Dados bancários, nº do pedido/contrato ou observações exigidas pelo cliente..."
+              className="input-field min-h-[78px]"
             />
           </div>
 

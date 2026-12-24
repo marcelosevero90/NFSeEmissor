@@ -157,10 +157,19 @@ export function buildDpsXml(data: Omit<NfseXmlData, 'chaveAcesso' | 'codigoVerif
             <indTotTrib>0</indTotTrib>
           </totTrib>`;
 
-  const pAliqXml =
-    opSimpNac !== '2' && data.servico.aliquotaIss > 0
-      ? `\n            <pAliq>${data.servico.aliquotaIss.toFixed(2)}</pAliq>`
-      : '';
+  // No Padrão Nacional, optante do Simples Nacional (opSimpNac=3, regApTribSN=1)
+  // NÃO deve enviar <pAliq> quando o ISS não é retido (regra E0625).
+  const shouldSendAliq =
+    data.servico.aliquotaIss > 0 &&
+    (opSimpNac === '1' || (opSimpNac === '3' && data.servico.issRetido));
+  const pAliqXml = shouldSendAliq
+    ? `\n            <pAliq>${data.servico.aliquotaIss.toFixed(2)}</pAliq>`
+    : '';
+
+  const infoComplTrim = data.servico.informacoesComplementares?.trim();
+  const infoComplXml = infoComplTrim
+    ? `\n      <infoCompl>\n        <xInfComp>${xmlEsc(infoComplTrim.slice(0, 2000))}</xInfComp>\n      </infoCompl>`
+    : '';
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">
@@ -191,7 +200,7 @@ export function buildDpsXml(data: Omit<NfseXmlData, 'chaveAcesso' | 'codigoVerif
       <cServ>
         <cTribNac>${cTribNac}</cTribNac>
         <xDescServ>${xmlEsc(data.servico.discriminacao.slice(0, 2000))}</xDescServ>${cNbsXml}
-      </cServ>
+      </cServ>${infoComplXml}
     </serv>
     <valores>
       <vServPrest>

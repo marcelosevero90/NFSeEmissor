@@ -45,6 +45,7 @@ export default async function EmitirPage({
     codigoLc116: string;
     codigoNbs: string;
     discriminacao: string;
+    informacoesComplementares: string;
     valorServicos: number;
     aliquotaIss: number;
     issRetido: boolean;
@@ -62,6 +63,7 @@ export default async function EmitirPage({
         codigoLc116: prev.codigoLc116,
         codigoNbs: prev.codigoNbs ?? '',
         discriminacao: prev.discriminacao,
+        informacoesComplementares: prev.informacoesComplementares ?? '',
         valorServicos: prev.valorServicos,
         aliquotaIss: prev.aliquotaIss,
         issRetido: prev.issRetido,
