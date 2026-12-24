@@ -40,7 +40,10 @@ export function ConfiguracoesClient(props: {
   const [certFile, setCertFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [testingCert, setTestingCert] = useState(false);
-  const [certTestResult, setCertTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [certTestResult, setCertTestResult] = useState<{
+    tone: 'success' | 'warn' | 'error';
+    text: string;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   async function handleTestNacional() {
@@ -51,15 +54,22 @@ export function ConfiguracoesClient(props: {
       const d = await res.json();
       if (!res.ok || !d.ok) {
         setCertTestResult({
-          ok: false,
-          text: d.error || `Falha na conexão (HTTP ${d.httpStatus ?? res.status}). ${d.convenioResumo ?? ''}`,
+          tone: 'error',
+          text: d.error || `Falha na conexão (HTTP ${d.sefinHttpStatus ?? d.httpStatus ?? res.status}). ${d.convenioResumo ?? ''}`,
         });
         return;
       }
-      setCertTestResult({
-        ok: true,
-        text: `Conexão mTLS OK no ambiente ${d.ambiente}! Certificado: ${d.subjectCn} (válido até ${formatDateTimeBR(d.validUntil)}). IBGE ${d.codIbge} — HTTP ${d.httpStatus}.`,
-      });
+      if (d.convenioAmbienteAtivo) {
+        setCertTestResult({
+          tone: 'success',
+          text: `Certificado A1 autenticado via mTLS no Padrão Nacional (${d.ambiente}${d.sefinVersao ? ` • ${d.sefinVersao}` : ''})! Titular: ${d.subjectCn} (válido até ${formatDateTimeBR(d.validUntil)}). Convênio do município IBGE ${d.codIbge} ativo.`,
+        });
+      } else {
+        setCertTestResult({
+          tone: 'warn',
+          text: `Certificado A1 autenticado via mTLS na Sefin Nacional (${d.ambiente}${d.sefinVersao ? ` • ${d.sefinVersao}` : ''})! Titular: ${d.subjectCn} (válido até ${formatDateTimeBR(d.validUntil)}). Atenção: o convênio do município IBGE ${d.codIbge} retornou "${d.convenioMensagem || 'não ativo'}" em ${d.ambiente}${d.convenioProducaoAtivo ? ', mas está ATIVO no ambiente de Produção do Padrão Nacional' : ''}.`,
+        });
+      }
     } finally {
       setTestingCert(false);
     }
@@ -329,10 +339,12 @@ export function ConfiguracoesClient(props: {
               </button>
               {certTestResult && (
                 <div
-                  role={certTestResult.ok ? 'status' : 'alert'}
+                  role={certTestResult.tone === 'error' ? 'alert' : 'status'}
                   className={`p-3 rounded-lg text-xs border ${
-                    certTestResult.ok
+                    certTestResult.tone === 'success'
                       ? 'bg-[#ecf6f2] border-[#bdded3] text-[#0f6e56]'
+                      : certTestResult.tone === 'warn'
+                      ? 'bg-[#fef6e7] border-[#f3d9a8] text-[#7a4700]'
                       : 'bg-[#fef3f2] border-[#f5ccc8] text-[#b42318]'
                   }`}
                 >

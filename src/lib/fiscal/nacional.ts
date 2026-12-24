@@ -284,19 +284,43 @@ function getAdnBaseUrl(ambiente: 'homologacao' | 'producao'): string {
 function extractSefinErrors(rawText: string): string {
   try {
     const json = JSON.parse(rawText) as {
-      erros?: Array<{ Codigo?: string; Descricao?: string; Complemento?: string; codigo?: string; descricao?: string }>;
+      erro?: {
+        Codigo?: string;
+        Descricao?: string;
+        Complemento?: string;
+        codigo?: string;
+        descricao?: string;
+        complemento?: string;
+      };
+      erros?: Array<{
+        Codigo?: string;
+        Descricao?: string;
+        Complemento?: string;
+        codigo?: string;
+        descricao?: string;
+        complemento?: string;
+      }>;
       message?: string;
       mensagem?: string;
     };
+    const formatItem = (e: {
+      Codigo?: string;
+      Descricao?: string;
+      Complemento?: string;
+      codigo?: string;
+      descricao?: string;
+      complemento?: string;
+    }) => {
+      const cod = e.Codigo ?? e.codigo ?? '';
+      const desc = e.Descricao ?? e.descricao ?? '';
+      const comp = e.Complemento ?? e.complemento ?? '';
+      return `${cod ? `[${cod}] ` : ''}${desc}${comp ? ` (${comp})` : ''}`;
+    };
     if (Array.isArray(json.erros) && json.erros.length > 0) {
-      return json.erros
-        .map((e) => {
-          const cod = e.Codigo ?? e.codigo ?? '';
-          const desc = e.Descricao ?? e.descricao ?? '';
-          const comp = e.Complemento ? ` (${e.Complemento})` : '';
-          return `${cod ? `[${cod}] ` : ''}${desc}${comp}`;
-        })
-        .join(' | ');
+      return json.erros.map(formatItem).join(' | ');
+    }
+    if (json.erro) {
+      return formatItem(json.erro);
     }
     if (json.mensagem || json.message) {
       return String(json.mensagem || json.message);
@@ -448,30 +472,103 @@ export async function testarConexaoNacional(input: {
   certCreds: { pfxBase64: string; senha: string };
 }): Promise<{
   ok: boolean;
+  mtlsOk: boolean;
   httpStatus: number;
+  sefinHttpStatus: number;
+  sefinVersao: string | null;
   subjectCn: string;
   validUntil: string;
   isExpired: boolean;
+  convenioAmbienteAtivo: boolean;
+  convenioProducaoAtivo: boolean;
+  convenioMensagem: string;
   convenioResumo: string;
 }> {
   const cert = parsePfxCertificate(input.certCreds.pfxBase64, input.certCreds.senha);
   const ibge = onlyDigits(input.codIbge) || '4211009';
-  const url = `${getAdnBaseUrl(input.ambiente)}/parametros_municipais/${ibge}/convenio`;
 
-  const res = await mtlsRequest({
-    url,
+  // 1. Valida handshake mTLS diretamente na API da Sefin Nacional
+  const sefinUrl = `${getSefinBaseUrl(input.ambiente)}/nfse/00000000000000000000000000000000000000000000000000`;
+  const sefinRes = await mtlsRequest({
+    url: sefinUrl,
     method: 'GET',
     cert,
     accept: 'application/json',
   });
+  let sefinVersao: string | null = null;
+  let sefinErroCodigo: string | null = null;
+  try {
+    const sefinJson = JSON.parse(sefinRes.body.toString('utf8')) as {
+      versaoAplicativo?: string;
+      erro?: { codigo?: string };
+    };
+    sefinVersao = sefinJson.versaoAplicativo ?? null;
+    sefinErroCodigo = sefinJson.erro?.codigo ?? null;
+  } catch {
+    // Ignora parse se não for JSON
+  }
+  const mtlsOk =
+    sefinRes.statusCode === 200 ||
+    (sefinRes.statusCode === 404 && (Boolean(sefinVersao) || sefinErroCodigo === 'E2401'));
 
-  const bodyText = res.body.toString('utf8');
+  // 2. Consulta parâmetros do convênio no endpoint oficial /parametrizacao/{ibge}/convenio
+  const convUrl = `${getAdnBaseUrl(input.ambiente)}/parametrizacao/${ibge}/convenio`;
+  const convRes = await mtlsRequest({
+    url: convUrl,
+    method: 'GET',
+    cert,
+    accept: 'application/json',
+  });
+  const convText = convRes.body.toString('utf8');
+  let convenioAmbienteAtivo = false;
+  let convenioMensagem = '';
+  try {
+    const convJson = JSON.parse(convText) as {
+      parametrosConvenio?: { aderenteAmbienteNacional?: number; aderenteEmissorNacional?: number } | null;
+      mensagem?: string;
+    };
+    convenioAmbienteAtivo =
+      convRes.statusCode >= 200 &&
+      convRes.statusCode < 300 &&
+      Boolean(convJson?.parametrosConvenio);
+    convenioMensagem = String(convJson?.mensagem ?? '').trim();
+  } catch {
+    convenioMensagem = convText.slice(0, 200).trim();
+  }
+
+  // 3. Se estiver em homologação e o convênio não estiver ativo lá, verifica Produção
+  let convenioProducaoAtivo = input.ambiente === 'producao' && convenioAmbienteAtivo;
+  if (input.ambiente === 'homologacao' && !convenioAmbienteAtivo) {
+    try {
+      const prodRes = await mtlsRequest({
+        url: `https://adn.nfse.gov.br/parametrizacao/${ibge}/convenio`,
+        method: 'GET',
+        cert,
+        accept: 'application/json',
+      });
+      if (prodRes.statusCode >= 200 && prodRes.statusCode < 300) {
+        const prodJson = JSON.parse(prodRes.body.toString('utf8')) as {
+          parametrosConvenio?: { aderenteAmbienteNacional?: number; aderenteEmissorNacional?: number } | null;
+        };
+        convenioProducaoAtivo = Boolean(prodJson?.parametrosConvenio);
+      }
+    } catch {
+      // Melhor esforço
+    }
+  }
+
   return {
-    ok: res.statusCode >= 200 && res.statusCode < 300 && !cert.isExpired,
-    httpStatus: res.statusCode,
+    ok: mtlsOk && !cert.isExpired,
+    mtlsOk,
+    httpStatus: convRes.statusCode,
+    sefinHttpStatus: sefinRes.statusCode,
+    sefinVersao,
     subjectCn: cert.subjectCn,
     validUntil: cert.validUntil.toISOString(),
     isExpired: cert.isExpired,
-    convenioResumo: bodyText.slice(0, 400),
+    convenioAmbienteAtivo,
+    convenioProducaoAtivo,
+    convenioMensagem,
+    convenioResumo: convText.slice(0, 400),
   };
 }
