@@ -14,6 +14,7 @@ interface PlanItem {
   priceCents: number;
   monthlyLimit: number;
   recommended: boolean;
+  isTestOnly?: boolean;
   features: string[];
 }
 
@@ -182,8 +183,43 @@ export default function PlanosPage() {
         {loading ? (
           <p className="text-sm text-[#525866]">Carregando planos...</p>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {plans.map((plan) => (
+          <div className="space-y-6">
+            {plans
+              .filter((p) => p.isTestOnly)
+              .map((testPlan) => (
+                <section
+                  key={testPlan.id}
+                  className="p-5 sm:p-6 rounded-xl bg-[#fef6e7] border border-[#e7c27d] flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#ffffff] text-[#9a5b00] border border-[#e7c27d]">
+                      Exclusivo para testes (somente sua conta)
+                    </span>
+                    <h2 className="text-xl font-bold text-[#14181f]">
+                      {testPlan.name} — {formatBRL(testPlan.priceCents / 100)}
+                    </h2>
+                    <p className="text-sm text-[#5f3d00]">
+                      {testPlan.tagline} Libera até {testPlan.monthlyLimit} notas por 30 dias após aprovação do Mercado Pago.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting !== null}
+                    onClick={() => handleSubscribe(testPlan.id)}
+                    className="btn-primary shrink-0 min-h-[46px] px-5 text-sm bg-[#9a5b00] hover:bg-[#7d4900]"
+                  >
+                    <CreditCard className="w-4 h-4" aria-hidden="true" />
+                    {submitting === testPlan.id
+                      ? 'Abrindo Mercado Pago...'
+                      : 'Testar pagamento de R$ 1,00'}
+                  </button>
+                </section>
+              ))}
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {plans
+                .filter((p) => !p.isTestOnly)
+                .map((plan) => (
               <div
                 key={plan.id}
                 className={`rounded-xl p-6 flex flex-col border ${
@@ -230,7 +266,8 @@ export default function PlanosPage() {
                     : `Assinar ${plan.name}`}
                 </button>
               </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
       </main>

@@ -73,6 +73,21 @@ export const SEED_PLANS = [
       'Atendimento dedicado para contabilidade',
     ]),
   },
+  {
+    id: 'teste_1_real',
+    name: 'Teste MP (R$ 1)',
+    tagline: 'Plano exclusivo de validação real do Mercado Pago.',
+    priceCents: 100,
+    monthlyLimit: 10,
+    recommended: false,
+    active: false,
+    sortOrder: 99,
+    featuresJson: JSON.stringify([
+      'Visível somente para a conta de teste autorizada',
+      'Valor real de R$ 1,00 para validar Pix, Cartão e Webhook',
+      'Ativa até 10 notas por 30 dias após aprovação',
+    ]),
+  },
 ];
 
 export const SEED_LC116_SERVICES = [

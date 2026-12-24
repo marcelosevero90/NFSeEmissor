@@ -70,21 +70,30 @@ Configure na Vercel:
 ---
 
 ### 4. Google Drive para salvar os XMLs (sem servidor próprio)
-O sistema já está pronto para autenticar no Google Drive usando **Service Account** e criar pastas automaticamente: `PastaRaiz / <CNPJ> / <AAAA-MM> / NFSe_000001_XXXX.xml`.
+O sistema cria automaticamente a estrutura separada por ambiente:
 
-Passo a passo:
-1. Crie uma pasta no seu Google Drive, ex: `SeloNFS_XMLs`.
-2. Copie o **ID da pasta** na URL (`https://drive.google.com/drive/folders/SEU_ID_AQUI`).
-3. Acesse `console.cloud.google.com` → crie um projeto → ative a **Google Drive API**.
-4. Vá em **IAM e administrador → Contas de serviço** → crie uma conta de serviço (ex: `selonfs-drive`).
-5. Na aba **Chaves → Adicionar chave → JSON**, baixe o arquivo `.json`.
-6. **Importante:** Compartilhe a pasta `SeloNFS_XMLs` no Google Drive com o e-mail `client_email` da Service Account com permissão de **Editor**.
-7. Preencha na Vercel:
-   - `GOOGLE_DRIVE_FOLDER_ID` = ID da pasta
-   - `GOOGLE_SERVICE_ACCOUNT_EMAIL` = campo `client_email` do JSON
-   - `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` = campo `private_key` do JSON (com `\n`)
+```text
+Homologacao (ou Producao)
+└── <CNPJ> - <Nome da Empresa>
+    └── <AAAA>
+        └── <MM-AAAA>
+            ├── Autorizadas/
+            │   └── NFSe_000001_24-12-2026_<DocTomador>_<NomeTomador>_<Verif>.xml
+            └── Canceladas/
+                └── NFSe_000001_24-12-2026_<DocTomador>_<NomeTomador>_<Verif>_CANCELADA.xml
+```
 
-> **Dica de escala:** para os primeiros clientes, o Google Drive (15 GB grátis ou Google Workspace) funciona muito bem. Em contas Google Workspace (Shared Drive) a cota é compartilhada. Quando crescer acima de 100+ clientes, vale considerar migrar os XMLs para **Cloudflare R2** (10 GB grátis e sem taxa de saída) — o XML também já fica salvo no PostgreSQL como backup.
+- **Para conta `@gmail.com` pessoal (Recomendado — OAuth2 Refresh Token):**
+  1. Em `console.cloud.google.com`, crie um projeto e ative a **Google Drive API**.
+  2. Configure a **Tela de permissão OAuth** (Externo → adicione seu e-mail em *Usuários de teste*).
+  3. Em **Credenciais → Criar credenciais → ID do cliente OAuth** (Aplicativo da Web) e adicione o redirect `https://developers.google.com/oauthplayground`.
+  4. Copie `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET`.
+  5. Acesse `developers.google.com/oauthplayground`, clique na engrenagem → marque *Use your own OAuth credentials* → cole Client ID/Secret → selecione o escopo `https://www.googleapis.com/auth/drive.file` → autorize com sua conta Gmail → troque o código por **Refresh Token** (`GOOGLE_OAUTH_REFRESH_TOKEN`).
+  6. Preencha na Vercel:
+     - `GOOGLE_DRIVE_FOLDER_ID_HOMOLOGACAO=16caqqcU3j5Wfd6aRSzA-AKbtQGZI0ub9`
+     - `GOOGLE_DRIVE_FOLDER_ID_PRODUCAO=1IZx4cyoGjyiOZJwxkYkLSrscvNqJvBwO`
+     - `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`
+- **Para Google Workspace (Shared Drive — Service Account):** mantenha `GOOGLE_SERVICE_ACCOUNT_EMAIL` e `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` e compartilhe as pastas como **Editor**.
 
 ---
 

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getAuthContext } from '@/lib/auth';
-import { isDriveConfigured } from '@/lib/storage/drive';
+import { getDriveStatus } from '@/lib/storage/drive';
 import { getEmailProvider } from '@/lib/notifications/email';
 import { getWhatsappProvider } from '@/lib/notifications/whatsapp';
 import { getActiveFiscalProvider } from '@/lib/fiscal/provider';
@@ -48,7 +48,8 @@ export default async function ConfiguracoesPage() {
             : null,
         }}
         integrations={{
-          drive: isDriveConfigured(),
+          drive: getDriveStatus().configured,
+          driveMode: getDriveStatus().authMode,
           email: getEmailProvider(),
           whatsapp: getWhatsappProvider(),
           fiscal: getActiveFiscalProvider(),

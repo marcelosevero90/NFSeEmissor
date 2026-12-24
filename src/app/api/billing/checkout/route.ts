@@ -8,6 +8,7 @@ import {
   createMercadoPagoCheckoutPreference,
   createMercadoPagoSubscription,
 } from '@/lib/billing/mercadopago';
+import { canAccessTestPlan, TEST_PLAN_ID } from '@/lib/billing/test-plan';
 
 export async function POST(req: Request) {
   try {
@@ -25,6 +26,12 @@ export async function POST(req: Request) {
     };
     if (!planId) {
       return NextResponse.json({ error: 'Plano não informado.' }, { status: 400 });
+    }
+    if (planId === TEST_PLAN_ID && !canAccessTestPlan(ctx.user.email)) {
+      return NextResponse.json(
+        { error: 'Este plano de teste é exclusivo para a conta administradora.' },
+        { status: 403 }
+      );
     }
 
     const mode = billingMode === 'recurring' ? 'recurring' : 'checkout_pro';

@@ -4,6 +4,7 @@ import { getDb } from '@/db';
 import { invoices } from '@/db/schema';
 import { getAuthContext, logAudit } from '@/lib/auth';
 import { cancelarNfse } from '@/lib/fiscal/provider';
+import { saveXmlToStorage, buildSearchableXmlFileName } from '@/lib/storage/drive';
 
 export async function POST(
   req: Request,
@@ -37,14 +38,38 @@ export async function POST(
 
   await cancelarNfse({ chaveAcesso: inv.chaveAcesso, motivo: motivo.trim() });
 
+  const cancelDate = new Date();
   await db
     .update(invoices)
     .set({
       status: 'cancelada',
-      canceladoEm: new Date(),
+      canceladoEm: cancelDate,
       motivoCancelamento: motivo.trim(),
     })
     .where(eq(invoices.id, inv.id));
+
+  // Arquiva cópia identificada como CANCELADA na subpasta Canceladas do Google Drive
+  try {
+    const cancelFileName = buildSearchableXmlFileName({
+      numero: inv.numero,
+      emitidoEm: new Date(inv.emitidoEm),
+      tomadorDocumento: inv.tomadorDocumento,
+      tomadorNome: inv.tomadorNome,
+      codigoVerificacao: inv.codigoVerificacao,
+      cancelada: true,
+    });
+    await saveXmlToStorage({
+      cnpj: ctx.activeCompany.cnpj,
+      companyName: ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial,
+      competencia: inv.competencia,
+      ambiente: inv.ambiente === 'producao' ? 'producao' : 'homologacao',
+      statusFolder: 'Canceladas',
+      fileName: cancelFileName,
+      xmlContent: inv.xmlContent,
+    });
+  } catch (err) {
+    console.error('Aviso: falha ao arquivar cópia de cancelamento no Drive:', err);
+  }
 
   await logAudit({
     companyId: ctx.activeCompany.id,

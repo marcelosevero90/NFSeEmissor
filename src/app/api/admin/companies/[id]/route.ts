@@ -7,7 +7,7 @@ import { requireSuperAdmin, logAudit } from '@/lib/auth';
 import { newId } from '@/lib/crypto';
 
 const schema = z.object({
-  planId: z.enum(['start', 'pro', 'business', 'corporativo']).optional(),
+  planId: z.enum(['start', 'pro', 'business', 'corporativo', 'teste_1_real']).optional(),
   status: z.enum(['trial', 'active', 'past_due', 'pending', 'cancelled']).optional(),
   monthlyLimit: z.coerce.number().int().min(1).max(10000).optional(),
   extendDays: z.coerce.number().int().min(1).max(365).optional(),

@@ -8,7 +8,7 @@ import { newId } from '@/lib/crypto';
 
 const schema = z.object({
   companyId: z.string().min(1),
-  planId: z.enum(['start', 'pro', 'business', 'corporativo']),
+  planId: z.enum(['start', 'pro', 'business', 'corporativo', 'teste_1_real']),
   amountCents: z.coerce.number().int().min(100, 'Informe um valor válido.'),
   status: z.enum(['paid', 'pending', 'overdue', 'refunded']).default('paid'),
   provider: z.enum(['pix_manual', 'mercadopago', 'boleto', 'sandbox']).default('pix_manual'),

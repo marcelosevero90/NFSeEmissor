@@ -6,7 +6,7 @@ import { getAuthContext, logAudit } from '@/lib/auth';
 import { newId, randomToken } from '@/lib/crypto';
 import { emitInvoiceSchema, currentCompetencia, formatBRL } from '@/lib/validators';
 import { emitirNfse } from '@/lib/fiscal/provider';
-import { saveXmlToStorage } from '@/lib/storage/drive';
+import { saveXmlToStorage, buildSearchableXmlFileName } from '@/lib/storage/drive';
 import { sendEmail, buildInvoiceEmailHtml } from '@/lib/notifications/email';
 import {
   buildNfseWhatsappMessage,
@@ -209,10 +209,19 @@ export async function POST(req: Request) {
       },
     });
 
-    const xmlFileName = `NFSe_${String(fiscalRes.numero).padStart(6, '0')}_${fiscalRes.codigoVerificacao}.xml`;
+    const xmlFileName = buildSearchableXmlFileName({
+      numero: fiscalRes.numero,
+      emitidoEm,
+      tomadorDocumento: customer.documento,
+      tomadorNome: customer.nome,
+      codigoVerificacao: fiscalRes.codigoVerificacao,
+    });
     const storageRes = await saveXmlToStorage({
       cnpj: ctx.activeCompany.cnpj,
+      companyName: ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial,
       competencia,
+      ambiente,
+      statusFolder: 'Autorizadas',
       fileName: xmlFileName,
       xmlContent: fiscalRes.xmlContent,
     });

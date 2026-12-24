@@ -25,6 +25,7 @@ export function ConfiguracoesClient(props: {
   };
   integrations: {
     drive: boolean;
+    driveMode?: string;
     email: string;
     whatsapp: string;
     fiscal: string;
@@ -103,7 +104,7 @@ export function ConfiguracoesClient(props: {
         </h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           {[
-            ['Google Drive (XMLs)', props.integrations.drive ? 'Conectado' : 'Fallback local', props.integrations.drive],
+            ['Google Drive (XMLs)', props.integrations.drive ? `Conectado (${props.integrations.driveMode === 'oauth2' ? 'OAuth2' : 'SA'})` : 'Fallback local', props.integrations.drive],
             ['E-mail transacional', props.integrations.email === 'dev_log' ? 'Modo dev (log)' : props.integrations.email.toUpperCase(), props.integrations.email !== 'dev_log'],
             ['WhatsApp', props.integrations.whatsapp === 'link' ? 'Link wa.me (grátis)' : props.integrations.whatsapp.toUpperCase(), true],
             ['Motor fiscal', props.integrations.fiscal === 'simulation' ? 'Simulação' : props.integrations.fiscal.toUpperCase(), props.integrations.fiscal !== 'simulation'],
