@@ -3,7 +3,7 @@ import { eq, and, asc } from 'drizzle-orm';
 import JSZip from 'jszip';
 import { getDb } from '@/db';
 import { invoices } from '@/db/schema';
-import { getAuthContext, logAudit } from '@/lib/auth';
+import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { currentCompetencia, formatBRL } from '@/lib/validators';
 import { sendEmail } from '@/lib/notifications/email';
 
@@ -39,11 +39,55 @@ async function buildMonthZip(companyId: string, competencia: string) {
   return { buffer, count: rows.length, totalAutorizadas };
 }
 
+async function buildAllInvoicesZip(companyId: string) {
+  const db = await getDb();
+  const rows = await db
+    .select()
+    .from(invoices)
+    .where(eq(invoices.companyId, companyId))
+    .orderBy(asc(invoices.competencia), asc(invoices.numero));
+
+  if (rows.length === 0) return null;
+
+  const zip = new JSZip();
+  for (const inv of rows) {
+    const fileName = `${inv.competencia}/NFSe_${String(inv.numero).padStart(6, '0')}_${inv.status}_${inv.codigoVerificacao}.xml`;
+    zip.file(fileName, inv.xmlContent);
+  }
+  const csvHeader =
+    'Competencia;Numero;Status;EmitidoEm;Tomador;Documento;ValorServicos;ISS;ValorLiquido;ChaveAcesso\n';
+  const csvLines = rows
+    .map(
+      (r) =>
+        `${r.competencia};${r.numero};${r.status};${new Date(r.emitidoEm).toISOString()};"${r.tomadorNome.replace(/"/g, '""')}";${r.tomadorDocumento};${r.valorServicos.toFixed(2)};${r.valorIss.toFixed(2)};${r.valorLiquido.toFixed(2)};${r.chaveAcesso}`
+    )
+    .join('\n');
+  zip.file('resumo_completo.csv', csvHeader + csvLines);
+
+  const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+  return { buffer, count: rows.length };
+}
+
 export async function GET(req: Request) {
   const ctx = await getAuthContext();
   if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
+  const allFlag = searchParams.get('all');
+  if (allFlag === '1' || allFlag === 'true') {
+    const allPkg = await buildAllInvoicesZip(ctx.activeCompany.id);
+    if (!allPkg) {
+      return NextResponse.json({ error: 'Nenhuma nota emitida até o momento.' }, { status: 404 });
+    }
+    return new NextResponse(new Uint8Array(allPkg.buffer), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="NFSe_${ctx.activeCompany.cnpj}_TODOS_XMLs.zip"`,
+      },
+    });
+  }
+
   const comp = searchParams.get('competencia') || currentCompetencia();
   const pkg = await buildMonthZip(ctx.activeCompany.id, comp);
   if (!pkg) {
@@ -62,6 +106,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const ctx = await getAuthContext();
   if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+  const blocked = requireActiveSubscription(ctx);
+  if (blocked) return blocked;
 
   const body = (await req.json().catch(() => ({}))) as { competencia?: string; email?: string };
   const comp = body.competencia || currentCompetencia();

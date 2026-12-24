@@ -36,7 +36,7 @@ export default async function DashboardPage() {
     .from(invoices)
     .where(eq(invoices.companyId, ctx.activeCompany.id))
     .orderBy(desc(invoices.numero))
-    .limit(100);
+    .limit(ctx.isReadOnly ? 500 : 100);
 
   const monthRows = rows.filter((r) => r.competencia === ctx.competencia && r.status === 'autorizada');
   const faturamentoMes = monthRows.reduce((acc, r) => acc + r.valorServicos, 0);
@@ -53,6 +53,7 @@ export default async function DashboardPage() {
       planName={ctx.subscription?.planName ?? 'Teste grátis'}
       subscriptionStatus={ctx.subscription?.status ?? 'trial'}
       ambienteFiscal={ctx.activeCompany.ambienteFiscal}
+      isReadOnly={ctx.isReadOnly}
       metrics={{
         faturamentoMes,
         issMes,

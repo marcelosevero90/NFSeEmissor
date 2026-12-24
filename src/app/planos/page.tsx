@@ -3,13 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ArrowLeft, CreditCard, Info, Sparkles, Copy } from 'lucide-react';
+import { Check, ArrowLeft, CreditCard, Info, Sparkles, Copy, CheckCircle2, Clock, ShieldAlert } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
 import {
   CityCompatibilityBadge,
   CityCompatibilityChecker,
 } from '@/components/CityCompatibilityChecker';
-import { formatBRL } from '@/lib/validators';
+import { formatBRL, formatDateBR } from '@/lib/validators';
 
 interface PlanItem {
   id: string;
@@ -22,10 +22,23 @@ interface PlanItem {
   features: string[];
 }
 
+interface CurrentSubscription {
+  planId: string;
+  planName: string;
+  status: string;
+  monthlyLimit: number;
+  priceCents: number;
+  currentPeriodEnd: string;
+  isExpired: boolean;
+  trialDaysRemaining: number | null;
+}
+
 export default function PlanosPage() {
   const router = useRouter();
   const [plans, setPlans] = useState<PlanItem[]>([]);
   const [mpConfigured, setMpConfigured] = useState(false);
+  const [hasUsedTrial, setHasUsedTrial] = useState(false);
+  const [currentSub, setCurrentSub] = useState<CurrentSubscription | null>(null);
   const [activeCompany, setActiveCompany] = useState<{
     razaoSocial: string;
     cidade: string | null;
@@ -45,10 +58,17 @@ export default function PlanosPage() {
       .then((d) => {
         setPlans(d.plans ?? []);
         setMpConfigured(Boolean(d.mercadopagoConfigured));
+        setHasUsedTrial(Boolean(d.hasUsedTrial));
+        setCurrentSub(d.currentSubscription ?? null);
         setActiveCompany(d.activeCompany ?? null);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const hasActivePaidPlan =
+    currentSub?.status === 'active' && !currentSub.isExpired;
+  const hasActiveTrial =
+    currentSub?.status === 'trial' && !currentSub.isExpired;
 
   async function handleStartTrial() {
     setError('');
@@ -150,33 +170,112 @@ export default function PlanosPage() {
             Escolha seu plano mensal
           </h1>
           <p className="text-sm sm:text-base text-[#525866]">
-            Experimente por 7 dias grátis sem cartão ou assine direto via Mercado Pago, sem fidelidade.
+            {hasActivePaidPlan
+              ? 'Seu plano está ativo. Você pode renovar ou fazer upgrade a qualquer momento via Mercado Pago, sem fidelidade.'
+              : hasUsedTrial
+              ? 'Assine ou reative seu plano mensal via Mercado Pago, sem fidelidade.'
+              : 'Experimente por 7 dias grátis sem cartão ou assine direto via Mercado Pago, sem fidelidade.'}
           </p>
         </div>
 
-        {/* Destaque 7 dias grátis */}
-        <section className="mb-7 p-5 sm:p-6 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0f6e56]">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              Opção recomendada para conhecer
-            </span>
-            <h2 className="text-xl font-bold text-[#14181f]">
-              7 dias grátis — R$ 0,00
-            </h2>
-            <p className="text-sm text-[#374151] max-w-2xl">
-              Emita até <strong>5 notas fiscais</strong> com autopreenchimento por CNPJ/CEP, acesso no celular, envio por WhatsApp e e-mail e XML arquivado. Sem pedir cartão de crédito.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={submitting !== null}
-            onClick={handleStartTrial}
-            className="btn-primary shrink-0 min-h-[48px] px-6 text-sm"
-          >
-            {submitting === 'trial' ? 'Ativando...' : 'Ativar 7 dias grátis'}
-          </button>
-        </section>
+        {/* Destaque dinâmico conforme status da assinatura */}
+        {!loading && hasActivePaidPlan && currentSub && (
+          <section className="mb-7 p-5 sm:p-6 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0f6e56]">
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Plano ativo
+              </span>
+              <h2 className="text-xl font-bold text-[#14181f]">
+                Plano {currentSub.planName} ativo
+              </h2>
+              <p className="text-sm text-[#374151] max-w-2xl">
+                Cota liberada de até <strong>{currentSub.monthlyLimit} notas/mês</strong>, válido até{' '}
+                <strong>{formatDateBR(currentSub.currentPeriodEnd)}</strong>. Você pode renovar ou mudar de plano abaixo quando desejar.
+              </p>
+            </div>
+            <Link
+              href="/app"
+              className="btn-primary shrink-0 min-h-[48px] px-6 text-sm"
+            >
+              Ir para o painel
+            </Link>
+          </section>
+        )}
+
+        {!loading && !hasActivePaidPlan && hasActiveTrial && currentSub && (
+          <section className="mb-7 p-5 sm:p-6 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0f6e56]">
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                Período de teste em andamento
+              </span>
+              <h2 className="text-xl font-bold text-[#14181f]">
+                {currentSub.trialDaysRemaining === 1
+                  ? 'Resta 1 dia no seu teste grátis'
+                  : `Restam ${currentSub.trialDaysRemaining ?? 0} dias no seu teste grátis`}
+              </h2>
+              <p className="text-sm text-[#374151] max-w-2xl">
+                Cota atual de até <strong>{currentSub.monthlyLimit} notas</strong> até{' '}
+                <strong>{formatDateBR(currentSub.currentPeriodEnd)}</strong>. Basta escolher um plano abaixo para assinar via Mercado Pago.
+              </p>
+            </div>
+            <Link
+              href="/app"
+              className="btn-secondary shrink-0 min-h-[48px] px-6 text-sm"
+            >
+              Voltar ao painel
+            </Link>
+          </section>
+        )}
+
+        {!loading && !hasActivePaidPlan && !hasActiveTrial && hasUsedTrial && (
+          <section className="mb-7 p-5 sm:p-6 rounded-xl bg-[#fef3f2] border border-[#f5ccc8] flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#b42318]">
+                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+                Assinatura inativa — Somente leitura
+              </span>
+              <h2 className="text-xl font-bold text-[#14181f]">
+                Conta em modo Arquivo Fiscal
+              </h2>
+              <p className="text-sm text-[#374151] max-w-2xl">
+                Seus XMLs e PDFs antigos continuam disponíveis para consulta e download no painel. Assine qualquer plano abaixo para reativar imediatamente a emissão e os cadastros.
+              </p>
+            </div>
+            <Link
+              href="/app"
+              className="btn-secondary shrink-0 min-h-[48px] px-6 text-sm"
+            >
+              Baixar XMLs antigos
+            </Link>
+          </section>
+        )}
+
+        {!loading && !hasUsedTrial && (
+          <section className="mb-7 p-5 sm:p-6 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0f6e56]">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                Opção recomendada para conhecer
+              </span>
+              <h2 className="text-xl font-bold text-[#14181f]">
+                7 dias grátis — R$ 0,00
+              </h2>
+              <p className="text-sm text-[#374151] max-w-2xl">
+                Emita até <strong>5 notas fiscais</strong> com autopreenchimento por CNPJ/CEP, acesso no celular, envio por WhatsApp e e-mail e XML arquivado. Sem pedir cartão de crédito.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={submitting !== null}
+              onClick={handleStartTrial}
+              className="btn-primary shrink-0 min-h-[48px] px-6 text-sm"
+            >
+              {submitting === 'trial' ? 'Ativando...' : 'Ativar 7 dias grátis'}
+            </button>
+          </section>
+        )}
 
         {/* Compatibilidade da cidade com o Portal Nacional */}
         {!loading && (
@@ -269,15 +368,25 @@ export default function PlanosPage() {
           <div className="space-y-6">
             {plans
               .filter((p) => p.isTestOnly)
-              .map((testPlan) => (
+              .map((testPlan) => {
+                const isCurrentTestPlan =
+                  hasActivePaidPlan && currentSub?.planId === testPlan.id;
+                return (
                 <section
                   key={testPlan.id}
                   className="p-5 sm:p-6 rounded-xl bg-[#fef6e7] border border-[#e7c27d] flex flex-col md:flex-row md:items-center justify-between gap-4"
                 >
                   <div className="space-y-1">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#ffffff] text-[#9a5b00] border border-[#e7c27d]">
-                      Exclusivo para testes (somente sua conta)
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#ffffff] text-[#9a5b00] border border-[#e7c27d]">
+                        Exclusivo para testes (somente sua conta)
+                      </span>
+                      {isCurrentTestPlan && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]">
+                          Plano atual
+                        </span>
+                      )}
+                    </div>
                     <h2 className="text-xl font-bold text-[#14181f]">
                       {testPlan.name} — {formatBRL(testPlan.priceCents / 100)}
                     </h2>
@@ -311,30 +420,42 @@ export default function PlanosPage() {
                       <CreditCard className="w-4 h-4" aria-hidden="true" />
                       {submitting === testPlan.id
                         ? 'Abrindo Mercado Pago...'
+                        : isCurrentTestPlan
+                        ? `Renovar ${testPlan.name}`
                         : 'Testar pagamento de R$ 1,00'}
                     </button>
                   </div>
                 </section>
-              ))}
+                );
+              })}
 
             <div className="grid md:grid-cols-3 gap-5">
               {plans
                 .filter((p) => !p.isTestOnly)
-                .map((plan) => (
+                .map((plan) => {
+                  const isCurrentPlan =
+                    hasActivePaidPlan && currentSub?.planId === plan.id;
+                  return (
               <div
                 key={plan.id}
                 className={`rounded-xl p-6 flex flex-col border ${
-                  plan.recommended
+                  isCurrentPlan || plan.recommended
                     ? 'border-[#0f6e56] bg-[#fafdfb] ring-1 ring-[#0f6e56]'
                     : 'border-[#e4e1d8] bg-[#ffffff]'
                 }`}
               >
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between gap-2 mb-2">
                   <h2 className="text-lg font-bold">{plan.name}</h2>
-                  {plan.recommended && (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56]">
-                      Recomendado
+                  {isCurrentPlan ? (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#0f6e56] text-white">
+                      Plano atual
                     </span>
+                  ) : (
+                    plan.recommended && (
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56]">
+                        Recomendado
+                      </span>
+                    )
                   )}
                 </div>
                 <p className="text-xs text-[#525866] min-h-[36px] mb-4">{plan.tagline}</p>
@@ -359,15 +480,22 @@ export default function PlanosPage() {
                   type="button"
                   disabled={submitting !== null}
                   onClick={() => handleSubscribe(plan.id)}
-                  className={plan.recommended ? 'btn-primary w-full text-sm' : 'btn-secondary w-full text-sm'}
+                  className={
+                    isCurrentPlan || plan.recommended
+                      ? 'btn-primary w-full text-sm'
+                      : 'btn-secondary w-full text-sm'
+                  }
                 >
                   <CreditCard className="w-4 h-4" aria-hidden="true" />
                   {submitting === plan.id
                     ? 'Processando...'
+                    : isCurrentPlan
+                    ? `Renovar ${plan.name}`
                     : `Assinar ${plan.name}`}
                 </button>
               </div>
-              ))}
+                  );
+                })}
             </div>
           </div>
         )}

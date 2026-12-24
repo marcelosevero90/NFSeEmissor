@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthContext } from '@/lib/auth';
+import { getAuthContext, requireActiveSubscription } from '@/lib/auth';
 import { decryptSecret } from '@/lib/crypto';
 import { testarConexaoNacional } from '@/lib/fiscal/nacional';
 
@@ -7,6 +7,8 @@ export async function POST() {
   try {
     const ctx = await getAuthContext();
     if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+    const blocked = requireActiveSubscription(ctx);
+    if (blocked) return blocked;
 
     if (!ctx.activeCompany.certificadoPfxEnc || !ctx.activeCompany.certificadoSenhaEnc) {
       return NextResponse.json(

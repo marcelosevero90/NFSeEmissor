@@ -14,6 +14,7 @@ export default async function EmitirPage({
 }) {
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
+  if (ctx.isReadOnly) redirect('/app');
 
   const sp = await searchParams;
   const db = await getDb();
@@ -49,7 +50,15 @@ export default async function EmitirPage({
     valorServicos: number;
     aliquotaIss: number;
     issRetido: boolean;
+    aliquotaIr: number;
+    aliquotaPis: number;
+    aliquotaCofins: number;
+    aliquotaCsll: number;
+    aliquotaInss: number;
   } | null = null;
+
+  const calcPct = (val: number, base: number) =>
+    base > 0 && val > 0 ? Math.round(((val / base) * 100) * 100) / 100 : 0;
 
   if (sp.repetir) {
     const [prev] = await db
@@ -67,6 +76,11 @@ export default async function EmitirPage({
         valorServicos: prev.valorServicos,
         aliquotaIss: prev.aliquotaIss,
         issRetido: prev.issRetido,
+        aliquotaIr: calcPct(prev.valorIr, prev.valorServicos),
+        aliquotaPis: calcPct(prev.valorPis, prev.valorServicos),
+        aliquotaCofins: calcPct(prev.valorCofins, prev.valorServicos),
+        aliquotaCsll: calcPct(prev.valorCsll, prev.valorServicos),
+        aliquotaInss: calcPct(prev.valorInss, prev.valorServicos),
       };
     }
   }
@@ -90,6 +104,7 @@ export default async function EmitirPage({
         aliquotaInss: s.aliquotaInss,
       }))}
       defaultAliquotaIss={ctx.activeCompany.aliquotaIssPadrao}
+      regimeTributario={ctx.activeCompany.regimeTributario}
       preselectedCustomerId={repeatData?.customerId || sp.cliente || ''}
       repeatData={repeatData}
       usageThisMonth={ctx.usageThisMonth}

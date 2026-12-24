@@ -30,10 +30,14 @@ interface CatalogItem {
 export function ServicosClient({
   initialServices,
   catalog,
+  regimeTributario,
 }: {
   initialServices: Preset[];
   catalog: CatalogItem[];
+  regimeTributario: string;
 }) {
+  const isSimplesOrMei =
+    regimeTributario === 'simples_nacional' || regimeTributario === 'mei';
   const [services, setServices] = useState(initialServices);
   const [open, setOpen] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState('');
@@ -69,7 +73,7 @@ export function ServicosClient({
       cnae: item.cnaeSugerido,
       descricaoPadrao: item.descricao,
       aliquotaIss: String(item.aliquotaIssSugerida),
-      aliquotaIr: String(item.retencaoIrSugerida),
+      aliquotaIr: isSimplesOrMei ? '0' : String(item.retencaoIrSugerida),
     }));
   }
 
@@ -203,7 +207,7 @@ export function ServicosClient({
                 className="input-field"
               />
             </div>
-            <div className="grid sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <label htmlFor="srv-lc" className="field-label">Código LC 116 *</label>
                 <input
@@ -222,6 +226,19 @@ export function ServicosClient({
                   step="0.01"
                   value={form.aliquotaIss}
                   onChange={(e) => setForm((p) => ({ ...p, aliquotaIss: e.target.value }))}
+                  className="input-field font-mono tabular"
+                />
+              </div>
+              <div>
+                <label htmlFor="srv-ir" className="field-label">IR (%)</label>
+                <input
+                  id="srv-ir"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="20"
+                  value={form.aliquotaIr}
+                  onChange={(e) => setForm((p) => ({ ...p, aliquotaIr: e.target.value }))}
                   className="input-field font-mono tabular"
                 />
               </div>

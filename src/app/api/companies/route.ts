@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/db';
 import { companies, companyMembers, subscriptions, servicePresets } from '@/db/schema';
-import { getAuthContext, createSessionCookie, logAudit } from '@/lib/auth';
+import { getAuthContext, createSessionCookie, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { newId } from '@/lib/crypto';
 import { companySchema, onlyDigits } from '@/lib/validators';
 
@@ -19,6 +19,8 @@ export async function POST(req: Request) {
   try {
     const ctx = await getAuthContext();
     if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+    const blocked = requireActiveSubscription(ctx);
+    if (blocked) return blocked;
 
     const body = await req.json();
     const parsed = companySchema.safeParse(body);

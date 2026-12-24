@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { customers } from '@/db/schema';
-import { getAuthContext, logAudit } from '@/lib/auth';
+import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { customerSchema, onlyDigits } from '@/lib/validators';
 
 export async function PATCH(
@@ -11,6 +11,8 @@ export async function PATCH(
 ) {
   const ctx = await getAuthContext();
   if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+  const blocked = requireActiveSubscription(ctx);
+  if (blocked) return blocked;
 
   const { id } = await context.params;
   const body = await req.json();
@@ -70,6 +72,8 @@ export async function DELETE(
   try {
     const ctx = await getAuthContext();
     if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+    const blocked = requireActiveSubscription(ctx);
+    if (blocked) return blocked;
 
     const { id } = await context.params;
     const db = await getDb();

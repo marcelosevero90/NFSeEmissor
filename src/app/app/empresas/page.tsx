@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 export default async function EmpresasPage() {
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
+  if (ctx.isReadOnly) redirect('/app');
 
   return (
     <EmpresasClient

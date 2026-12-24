@@ -47,9 +47,24 @@ export async function GET() {
       }
     }
 
+    const currentSubscription = ctx?.subscription
+      ? {
+          planId: ctx.subscription.planId,
+          planName: ctx.subscription.planName,
+          status: ctx.subscription.status,
+          monthlyLimit: ctx.subscription.monthlyLimit,
+          priceCents: ctx.subscription.priceCents,
+          currentPeriodEnd: new Date(ctx.subscription.currentPeriodEnd).toISOString(),
+          isExpired: ctx.isSubscriptionExpired,
+          trialDaysRemaining: ctx.trialDaysRemaining,
+        }
+      : null;
+
     return NextResponse.json({
       plans: mapped,
       mercadopagoConfigured: Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()),
+      hasUsedTrial: ctx?.hasUsedTrial ?? false,
+      currentSubscription,
       activeCompany: ctx
         ? {
             razaoSocial: ctx.activeCompany.razaoSocial,
@@ -64,6 +79,18 @@ export async function GET() {
     const fallbackList = SEED_PLANS.filter(
       (p) => p.active || (allowTestPlan && p.id === TEST_PLAN_ID)
     );
+    const currentSubscription = ctx?.subscription
+      ? {
+          planId: ctx.subscription.planId,
+          planName: ctx.subscription.planName,
+          status: ctx.subscription.status,
+          monthlyLimit: ctx.subscription.monthlyLimit,
+          priceCents: ctx.subscription.priceCents,
+          currentPeriodEnd: new Date(ctx.subscription.currentPeriodEnd).toISOString(),
+          isExpired: ctx.isSubscriptionExpired,
+          trialDaysRemaining: ctx.trialDaysRemaining,
+        }
+      : null;
     return NextResponse.json({
       plans: fallbackList.map((p) => ({
         ...p,
@@ -71,6 +98,8 @@ export async function GET() {
         features: JSON.parse(p.featuresJson) as string[],
       })),
       mercadopagoConfigured: Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()),
+      hasUsedTrial: ctx?.hasUsedTrial ?? false,
+      currentSubscription,
       activeCompany: ctx
         ? {
             razaoSocial: ctx.activeCompany.razaoSocial,

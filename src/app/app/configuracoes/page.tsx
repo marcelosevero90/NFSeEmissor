@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 export default async function ConfiguracoesPage() {
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
+  if (ctx.isReadOnly) redirect('/app');
 
   return (
     <div className="space-y-6">

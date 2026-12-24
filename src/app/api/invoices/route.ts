@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and, desc } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { invoices, customers, companies } from '@/db/schema';
-import { getAuthContext, logAudit } from '@/lib/auth';
+import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { newId, randomToken, decryptSecret } from '@/lib/crypto';
 import { emitInvoiceSchema, currentCompetencia, formatBRL } from '@/lib/validators';
 import { emitirNfse } from '@/lib/fiscal/provider';
@@ -95,6 +95,8 @@ export async function POST(req: Request) {
   try {
     const ctx = await getAuthContext();
     if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+    const blocked = requireActiveSubscription(ctx);
+    if (blocked) return blocked;
 
     const body = await req.json();
     const parsed = emitInvoiceSchema.safeParse(body);
@@ -105,27 +107,8 @@ export async function POST(req: Request) {
       );
     }
 
-    if (ctx.activeCompany.blockedAt) {
-      return NextResponse.json(
-        { error: 'Esta empresa está com emissão suspensa. Entre em contato com o suporte.' },
-        { status: 403 }
-      );
-    }
-
     const d = parsed.data;
-    const sub = ctx.subscription;
-    if (!sub || !['active', 'trial'].includes(sub.status)) {
-      return NextResponse.json(
-        { error: 'Sua assinatura está pendente. Escolha um plano para continuar emitindo notas.' },
-        { status: 402 }
-      );
-    }
-    if (sub.status === 'trial' && new Date(sub.currentPeriodEnd).getTime() <= Date.now()) {
-      return NextResponse.json(
-        { error: 'Seu período de 7 dias grátis terminou. Escolha um plano em /planos para continuar emitindo notas.' },
-        { status: 402 }
-      );
-    }
+    const sub = ctx.subscription!;
     if (ctx.usageThisMonth >= sub.monthlyLimit) {
       return NextResponse.json(
         {

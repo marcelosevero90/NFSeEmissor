@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, desc } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { customers } from '@/db/schema';
-import { getAuthContext, logAudit } from '@/lib/auth';
+import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { newId } from '@/lib/crypto';
 import { customerSchema, onlyDigits } from '@/lib/validators';
 
@@ -37,6 +37,8 @@ export async function POST(req: Request) {
   try {
     const ctx = await getAuthContext();
     if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+    const blocked = requireActiveSubscription(ctx);
+    if (blocked) return blocked;
 
     const body = await req.json();
     const parsed = customerSchema.safeParse(body);

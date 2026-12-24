@@ -19,6 +19,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Copy,
+  FileText,
+  CreditCard,
+  ShieldCheck,
 } from 'lucide-react';
 import { formatBRL, formatDateBR, formatDocument } from '@/lib/validators';
 import { StatusBadge } from './StatusBadge';
@@ -54,6 +57,7 @@ export function DashboardClient(props: {
   planName: string;
   subscriptionStatus: string;
   ambienteFiscal: string;
+  isReadOnly?: boolean;
   metrics: {
     faturamentoMes: number;
     issMes: number;
@@ -231,25 +235,62 @@ export function DashboardClient(props: {
               {props.companyName}
             </h1>
             <StatusBadge status={props.ambienteFiscal} />
+            {props.isReadOnly && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap bg-[#fef3f2] text-[#b42318] border-[#f5ccc8]">
+                <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                Arquivo Fiscal (Somente leitura)
+              </span>
+            )}
           </div>
           <p className="text-sm text-[#525866] mt-0.5">
-            Competência atual: <span className="font-mono">{props.competencia}</span>
+            {props.isReadOnly
+              ? 'Consulta e download do histórico fiscal liberados. Emissões e cadastros estão bloqueados.'
+              : (
+                <>
+                  Competência atual: <span className="font-mono">{props.competencia}</span>
+                </>
+              )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          {lastInvoice && (
-            <Link
-              href={`/app/emitir?repetir=${lastInvoice.id}`}
-              className="btn-secondary text-sm"
-            >
-              <Repeat2 className="w-4 h-4" aria-hidden="true" />
-              Repetir última
-            </Link>
+          {props.isReadOnly ? (
+            <>
+              <a
+                href="/api/invoices/export-month?all=1"
+                className="btn-secondary text-sm"
+              >
+                <Archive className="w-4 h-4" aria-hidden="true" />
+                Baixar todos os XMLs (.zip)
+              </a>
+              <a
+                href="/api/lgpd/export"
+                className="btn-secondary text-sm"
+              >
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                Exportar dados (LGPD)
+              </a>
+              <Link href="/planos" className="btn-primary text-sm">
+                <CreditCard className="w-4 h-4" aria-hidden="true" />
+                Reativar plano
+              </Link>
+            </>
+          ) : (
+            <>
+              {lastInvoice && (
+                <Link
+                  href={`/app/emitir?repetir=${lastInvoice.id}`}
+                  className="btn-secondary text-sm"
+                >
+                  <Repeat2 className="w-4 h-4" aria-hidden="true" />
+                  Repetir última
+                </Link>
+              )}
+              <Link href="/app/emitir" className="btn-primary text-sm">
+                <FilePlus2 className="w-4 h-4" aria-hidden="true" />
+                Emitir NFS-e
+              </Link>
+            </>
           )}
-          <Link href="/app/emitir" className="btn-primary text-sm">
-            <FilePlus2 className="w-4 h-4" aria-hidden="true" />
-            Emitir NFS-e
-          </Link>
         </div>
       </div>
 
@@ -341,15 +382,24 @@ export function DashboardClient(props: {
             <Archive className="w-4 h-4" aria-hidden="true" />
             Baixar ZIP do mês
           </a>
-          <button
-            type="button"
-            disabled={sendingZip}
-            onClick={handleSendAccountant}
+          <a
+            href="/api/invoices/export-month?all=1"
             className="btn-secondary min-h-[40px] text-xs sm:text-sm"
           >
-            <Mail className="w-4 h-4" aria-hidden="true" />
-            {sendingZip ? 'Enviando...' : 'Enviar ao contador'}
-          </button>
+            <Download className="w-4 h-4" aria-hidden="true" />
+            Baixar todos (.zip)
+          </a>
+          {!props.isReadOnly && (
+            <button
+              type="button"
+              disabled={sendingZip}
+              onClick={handleSendAccountant}
+              className="btn-secondary min-h-[40px] text-xs sm:text-sm"
+            >
+              <Mail className="w-4 h-4" aria-hidden="true" />
+              {sendingZip ? 'Enviando...' : 'Enviar ao contador'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -362,13 +412,27 @@ export function DashboardClient(props: {
                 ? 'Você ainda não emitiu nenhuma NFS-e.'
                 : 'Nenhuma nota encontrada para essa busca.'}
             </p>
-            <p className="text-sm text-[#525866]">
-              Clique no botão abaixo para emitir sua primeira nota em menos de 30 segundos.
-            </p>
-            <Link href="/app/emitir" className="btn-primary mt-2">
-              <FilePlus2 className="w-4 h-4" aria-hidden="true" />
-              Emitir primeira NFS-e
-            </Link>
+            {props.isReadOnly ? (
+              <>
+                <p className="text-sm text-[#525866]">
+                  Sua conta está no modo Arquivo Fiscal (somente leitura). Reative um plano para voltar a emitir notas fiscais.
+                </p>
+                <Link href="/planos" className="btn-primary mt-2">
+                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                  Reativar plano
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-[#525866]">
+                  Clique no botão abaixo para emitir sua primeira nota em menos de 30 segundos.
+                </p>
+                <Link href="/app/emitir" className="btn-primary mt-2">
+                  <FilePlus2 className="w-4 h-4" aria-hidden="true" />
+                  Emitir primeira NFS-e
+                </Link>
+              </>
+            )}
           </div>
         ) : (
           <div tabIndex={0} role="region" aria-label="Lista de notas fiscais" className="responsive-table-wrap">
@@ -435,42 +499,57 @@ export function DashboardClient(props: {
                           <ExternalLink className="w-4 h-4" aria-hidden="true" />
                           <span className="visually-hidden">Abrir nota #{inv.numero}</span>
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => handleWhatsapp(inv)}
-                          title="Enviar link no WhatsApp"
-                          className="p-2 rounded-lg border border-[#bdded3] bg-[#ecf6f2] text-[#0f6e56] hover:bg-[#d8efe7] cursor-pointer"
-                        >
-                          <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                          <span className="visually-hidden">Enviar nota #{inv.numero} no WhatsApp</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSendEmail(inv)}
-                          title="Enviar por e-mail"
-                          className="p-2 rounded-lg border border-[#e4e1d8] text-[#525866] hover:bg-[#f1efe8] cursor-pointer"
-                        >
-                          <Mail className="w-4 h-4" aria-hidden="true" />
-                          <span className="visually-hidden">Enviar nota #{inv.numero} por e-mail</span>
-                        </button>
-                        <Link
-                          href={`/app/emitir?repetir=${inv.id}`}
-                          title="Copiar NF (emitir nova nota com os mesmos dados)"
-                          className="p-2 rounded-lg border border-[#e4e1d8] text-[#14181f] hover:bg-[#f1efe8]"
-                        >
-                          <Copy className="w-4 h-4" aria-hidden="true" />
-                          <span className="visually-hidden">Copiar NF #{inv.numero}</span>
-                        </Link>
-                        {inv.status === 'autorizada' && (
-                          <button
-                            type="button"
-                            onClick={() => setCancelTarget(inv)}
-                            title="Cancelar nota"
-                            className="p-2 rounded-lg border border-[#f5ccc8] text-[#b42318] hover:bg-[#fef3f2] cursor-pointer"
+                        {props.isReadOnly ? (
+                          <a
+                            href={`/api/invoices/${inv.id}/danfse`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Baixar PDF (DANFSE)"
+                            className="p-2 rounded-lg border border-[#bdded3] bg-[#ecf6f2] text-[#0f6e56] hover:bg-[#d8efe7]"
                           >
-                            <XCircle className="w-4 h-4" aria-hidden="true" />
-                            <span className="visually-hidden">Cancelar nota #{inv.numero}</span>
-                          </button>
+                            <FileText className="w-4 h-4" aria-hidden="true" />
+                            <span className="visually-hidden">Baixar PDF da nota #{inv.numero}</span>
+                          </a>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleWhatsapp(inv)}
+                              title="Enviar link no WhatsApp"
+                              className="p-2 rounded-lg border border-[#bdded3] bg-[#ecf6f2] text-[#0f6e56] hover:bg-[#d8efe7] cursor-pointer"
+                            >
+                              <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                              <span className="visually-hidden">Enviar nota #{inv.numero} no WhatsApp</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSendEmail(inv)}
+                              title="Enviar por e-mail"
+                              className="p-2 rounded-lg border border-[#e4e1d8] text-[#525866] hover:bg-[#f1efe8] cursor-pointer"
+                            >
+                              <Mail className="w-4 h-4" aria-hidden="true" />
+                              <span className="visually-hidden">Enviar nota #{inv.numero} por e-mail</span>
+                            </button>
+                            <Link
+                              href={`/app/emitir?repetir=${inv.id}`}
+                              title="Copiar NF (emitir nova nota com os mesmos dados)"
+                              className="p-2 rounded-lg border border-[#e4e1d8] text-[#14181f] hover:bg-[#f1efe8]"
+                            >
+                              <Copy className="w-4 h-4" aria-hidden="true" />
+                              <span className="visually-hidden">Copiar NF #{inv.numero}</span>
+                            </Link>
+                            {inv.status === 'autorizada' && (
+                              <button
+                                type="button"
+                                onClick={() => setCancelTarget(inv)}
+                                title="Cancelar nota"
+                                className="p-2 rounded-lg border border-[#f5ccc8] text-[#b42318] hover:bg-[#fef3f2] cursor-pointer"
+                              >
+                                <XCircle className="w-4 h-4" aria-hidden="true" />
+                                <span className="visually-hidden">Cancelar nota #{inv.numero}</span>
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>

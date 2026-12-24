@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { companies } from '@/db/schema';
-import { getAuthContext, logAudit } from '@/lib/auth';
+import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { encryptSecret } from '@/lib/crypto';
 import { onlyDigits } from '@/lib/validators';
 import { parsePfxCertificate } from '@/lib/fiscal/cert';
@@ -22,6 +22,8 @@ export async function PATCH(req: Request) {
   try {
     const ctx = await getAuthContext();
     if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+    const blocked = requireActiveSubscription(ctx);
+    if (blocked) return blocked;
 
     const body = (await req.json()) as Record<string, unknown>;
     const db = await getDb();

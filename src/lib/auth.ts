@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
+import { NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { eq, and, desc, ne, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
@@ -132,6 +133,8 @@ export interface AuthContext {
   subscription: (typeof subscriptions.$inferSelect & { planName: string; priceCents: number }) | null;
   trialDaysRemaining: number | null;
   isSubscriptionExpired: boolean;
+  isReadOnly: boolean;
+  hasUsedTrial: boolean;
   usageThisMonth: number;
   competencia: string;
 }
@@ -180,7 +183,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   const activeEntry =
     memberships.find((m) => m.company.id === session.activeCompanyId) ?? memberships[0];
 
-  const [subRow] = await db
+  const subRows = await db
     .select({
       sub: subscriptions,
       planName: plans.name,
@@ -190,7 +193,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     .innerJoin(plans, eq(subscriptions.planId, plans.id))
     .where(eq(subscriptions.companyId, activeEntry.company.id))
     .orderBy(desc(subscriptions.createdAt))
-    .limit(1);
+    .limit(15);
 
   const comp = currentCompetencia();
   const [usageRow] = await db
@@ -205,6 +208,21 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     );
 
   const now = new Date();
+  const hasUsedTrial = subRows.length > 0;
+  const subRow =
+    subRows.find(
+      (r) =>
+        r.sub.status === 'active' &&
+        new Date(r.sub.currentPeriodEnd).getTime() > now.getTime()
+    ) ??
+    subRows.find(
+      (r) =>
+        r.sub.status === 'trial' &&
+        new Date(r.sub.currentPeriodEnd).getTime() > now.getTime()
+    ) ??
+    subRows.find((r) => r.sub.status !== 'pending') ??
+    subRows[0];
+
   const sub = subRow
     ? {
         ...subRow.sub,
@@ -217,6 +235,8 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   let isSubscriptionExpired = false;
   if (!sub) {
     isSubscriptionExpired = true;
+  } else if (sub.status === 'active') {
+    isSubscriptionExpired = new Date(sub.currentPeriodEnd).getTime() <= now.getTime();
   } else if (sub.status === 'trial') {
     const diffMs = new Date(sub.currentPeriodEnd).getTime() - now.getTime();
     trialDaysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
@@ -224,6 +244,8 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   } else if (['past_due', 'cancelled', 'pending'].includes(sub.status)) {
     isSubscriptionExpired = true;
   }
+
+  const isReadOnly = isSubscriptionExpired || Boolean(activeEntry.company.blockedAt);
 
   return {
     user: {
@@ -249,9 +271,31 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     subscription: sub,
     trialDaysRemaining,
     isSubscriptionExpired,
+    isReadOnly,
+    hasUsedTrial,
     usageThisMonth: Number(usageRow?.count ?? 0),
     competencia: comp,
   };
+}
+
+export function requireActiveSubscription(ctx: AuthContext): NextResponse | null {
+  if (!ctx.isReadOnly) return null;
+  if (ctx.activeCompany.blockedAt) {
+    return NextResponse.json(
+      {
+        error:
+          'Esta empresa está em modo somente leitura (acesso suspenso). Você ainda pode consultar e baixar seus XMLs antigos.',
+      },
+      { status: 403 }
+    );
+  }
+  return NextResponse.json(
+    {
+      error:
+        'Sua assinatura está inativa e a conta está em modo somente leitura (Arquivo Fiscal). Você pode baixar seus XMLs antigos ou reativar um plano em /planos.',
+    },
+    { status: 402 }
+  );
 }
 
 export async function requireSuperAdmin(): Promise<AuthContext | null> {

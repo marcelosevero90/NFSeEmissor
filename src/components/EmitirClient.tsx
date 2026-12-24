@@ -72,6 +72,7 @@ export function EmitirClient(props: {
   initialCustomers: CustomerOption[];
   services: ServiceOption[];
   defaultAliquotaIss: number;
+  regimeTributario: string;
   preselectedCustomerId: string;
   repeatData: {
     customerId: string;
@@ -82,6 +83,11 @@ export function EmitirClient(props: {
     valorServicos: number;
     aliquotaIss: number;
     issRetido: boolean;
+    aliquotaIr: number;
+    aliquotaPis: number;
+    aliquotaCofins: number;
+    aliquotaCsll: number;
+    aliquotaInss: number;
   } | null;
   usageThisMonth: number;
   monthlyLimit: number;
@@ -89,39 +95,71 @@ export function EmitirClient(props: {
   const router = useRouter();
   const [customers, setCustomers] = useState(props.initialCustomers);
 
+  const isSimplesOrMei =
+    props.regimeTributario === 'simples_nacional' || props.regimeTributario === 'mei';
   const firstSvc = props.services[0];
   const [customerId, setCustomerId] = useState(
     props.preselectedCustomerId || props.initialCustomers[0]?.id || ''
   );
   const [servicePresetId, setServicePresetId] = useState(props.repeatData ? '' : firstSvc?.id || '');
   const [codigoLc116, setCodigoLc116] = useState(
-    props.repeatData?.codigoLc116 || firstSvc?.codigoLc116 || '17.01'
+    props.repeatData ? props.repeatData.codigoLc116 : firstSvc?.codigoLc116 || '17.01'
   );
   const [codigoNbs, setCodigoNbs] = useState(
-    props.repeatData?.codigoNbs || firstSvc?.codigoNbs || ''
+    props.repeatData ? props.repeatData.codigoNbs : firstSvc?.codigoNbs || ''
   );
   const [discriminacao, setDiscriminacao] = useState(
-    props.repeatData?.discriminacao || firstSvc?.descricaoPadrao || ''
+    props.repeatData ? props.repeatData.discriminacao : firstSvc?.descricaoPadrao || ''
   );
   const [informacoesComplementares, setInformacoesComplementares] = useState(
-    props.repeatData?.informacoesComplementares || ''
+    props.repeatData ? (props.repeatData.informacoesComplementares ?? '') : ''
   );
   const [valorStr, setValorStr] = useState(
-    props.repeatData?.valorServicos
+    props.repeatData
       ? String(props.repeatData.valorServicos)
       : firstSvc?.valorSugerido
       ? String(firstSvc.valorSugerido)
       : ''
   );
   const [aliquotaIss, setAliquotaIss] = useState(
-    props.repeatData?.aliquotaIss ?? firstSvc?.aliquotaIss ?? props.defaultAliquotaIss
+    props.repeatData
+      ? props.repeatData.aliquotaIss
+      : (firstSvc?.aliquotaIss ?? props.defaultAliquotaIss)
   );
-  const [issRetido, setIssRetido] = useState(props.repeatData?.issRetido ?? firstSvc?.issRetido ?? false);
-  const [aliquotaIr, setAliquotaIr] = useState(firstSvc?.aliquotaIr ?? 0);
-  const [aliquotaPis, setAliquotaPis] = useState(firstSvc?.aliquotaPis ?? 0);
-  const [aliquotaCofins, setAliquotaCofins] = useState(firstSvc?.aliquotaCofins ?? 0);
-  const [aliquotaCsll, setAliquotaCsll] = useState(firstSvc?.aliquotaCsll ?? 0);
-  const [aliquotaInss, setAliquotaInss] = useState(firstSvc?.aliquotaInss ?? 0);
+  const [issRetido, setIssRetido] = useState(
+    props.repeatData ? props.repeatData.issRetido : (firstSvc?.issRetido ?? false)
+  );
+  const [aliquotaIr, setAliquotaIr] = useState(
+    props.repeatData
+      ? props.repeatData.aliquotaIr
+      : isSimplesOrMei
+      ? 0
+      : (firstSvc?.aliquotaIr ?? 0)
+  );
+  const [aliquotaPis, setAliquotaPis] = useState(
+    props.repeatData
+      ? props.repeatData.aliquotaPis
+      : isSimplesOrMei
+      ? 0
+      : (firstSvc?.aliquotaPis ?? 0)
+  );
+  const [aliquotaCofins, setAliquotaCofins] = useState(
+    props.repeatData
+      ? props.repeatData.aliquotaCofins
+      : isSimplesOrMei
+      ? 0
+      : (firstSvc?.aliquotaCofins ?? 0)
+  );
+  const [aliquotaCsll, setAliquotaCsll] = useState(
+    props.repeatData
+      ? props.repeatData.aliquotaCsll
+      : isSimplesOrMei
+      ? 0
+      : (firstSvc?.aliquotaCsll ?? 0)
+  );
+  const [aliquotaInss, setAliquotaInss] = useState(
+    props.repeatData ? props.repeatData.aliquotaInss : (firstSvc?.aliquotaInss ?? 0)
+  );
   const [showRetencoes, setShowRetencoes] = useState(true);
 
   const [enviarEmail, setEnviarEmail] = useState(true);
@@ -174,10 +212,10 @@ export function EmitirClient(props: {
     if (s.valorSugerido > 0) setValorStr(String(s.valorSugerido));
     setAliquotaIss(s.aliquotaIss);
     setIssRetido(s.issRetido);
-    setAliquotaIr(s.aliquotaIr);
-    setAliquotaPis(s.aliquotaPis);
-    setAliquotaCofins(s.aliquotaCofins);
-    setAliquotaCsll(s.aliquotaCsll);
+    setAliquotaIr(isSimplesOrMei ? 0 : s.aliquotaIr);
+    setAliquotaPis(isSimplesOrMei ? 0 : s.aliquotaPis);
+    setAliquotaCofins(isSimplesOrMei ? 0 : s.aliquotaCofins);
+    setAliquotaCsll(isSimplesOrMei ? 0 : s.aliquotaCsll);
     setAliquotaInss(s.aliquotaInss);
   }
 

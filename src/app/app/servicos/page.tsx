@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function ServicosPage() {
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
+  if (ctx.isReadOnly) redirect('/app');
 
   const db = await getDb();
   const [presets, catalog] = await Promise.all([
@@ -28,6 +29,7 @@ export default async function ServicosPage() {
         createdAt: p.createdAt.toISOString(),
       }))}
       catalog={catalog}
+      regimeTributario={ctx.activeCompany.regimeTributario}
     />
   );
 }

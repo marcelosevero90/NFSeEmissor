@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { invoices } from '@/db/schema';
-import { getAuthContext, logAudit } from '@/lib/auth';
+import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { cancelarNfse } from '@/lib/fiscal/provider';
 import { decryptSecret } from '@/lib/crypto';
 import { saveXmlToStorage, buildSearchableXmlFileName } from '@/lib/storage/drive';
@@ -13,6 +13,8 @@ export async function POST(
 ) {
   const ctx = await getAuthContext();
   if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
+  const blocked = requireActiveSubscription(ctx);
+  if (blocked) return blocked;
 
   const { id } = await context.params;
   const { motivo, codigoMotivo } = (await req.json().catch(() => ({}))) as {

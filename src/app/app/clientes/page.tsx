@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function ClientesPage() {
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
+  if (ctx.isReadOnly) redirect('/app');
 
   const db = await getDb();
   const rows = await db
