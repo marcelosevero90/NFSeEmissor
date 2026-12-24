@@ -122,7 +122,7 @@ export function EmitirClient(props: {
   const [aliquotaCofins, setAliquotaCofins] = useState(firstSvc?.aliquotaCofins ?? 0);
   const [aliquotaCsll, setAliquotaCsll] = useState(firstSvc?.aliquotaCsll ?? 0);
   const [aliquotaInss, setAliquotaInss] = useState(firstSvc?.aliquotaInss ?? 0);
-  const [showRetencoes, setShowRetencoes] = useState(false);
+  const [showRetencoes, setShowRetencoes] = useState(true);
 
   const [enviarEmail, setEnviarEmail] = useState(true);
   const [enviarWhatsapp, setEnviarWhatsapp] = useState(true);

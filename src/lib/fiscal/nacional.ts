@@ -174,6 +174,8 @@ export function buildDpsXml(
     ? `\n      <infoCompl>\n        <xInfComp>${xmlEsc(infoComplTrim.slice(0, 2000))}</xInfComp>\n      </infoCompl>`
     : '';
 
+  const finNfseXml = versao === '1.02' ? '\n    <finNFSe>0</finNFSe>' : '';
+
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}">
   <infDPS Id="${idDps}">
@@ -183,7 +185,7 @@ export function buildDpsXml(
     <serie>${xmlEsc(serieDigits)}</serie>
     <nDPS>${Math.max(1, Math.floor(data.numero))}</nDPS>
     <dCompet>${dCompet}</dCompet>
-    <tpEmit>1</tpEmit>
+    <tpEmit>1</tpEmit>${finNfseXml}
     <cLocEmi>${cLocEmi}</cLocEmi>
     <prest>
       <CNPJ>${cnpjPrest}</CNPJ>${imPrestXml}
