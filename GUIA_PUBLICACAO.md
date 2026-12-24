@@ -1,4 +1,4 @@
-# Guia de Publicação e Configuração — NotaClara NFS-e
+# Guia de Publicação e Configuração — Selo NFS
 
 Este guia reúne **exatamente o que você precisa** para colocar o sistema no ar na **Vercel** com banco na nuvem, guarda de XML no **Google Drive**, **e-mail profissional** (validação de conta, recuperação de senha e envio de notas), **WhatsApp**, **Mercado Pago** e emissão fiscal real.
 
@@ -24,8 +24,8 @@ Acesse `http://localhost:3010`.
 ## Checklist do que você precisa criar para publicar em produção
 
 ### 1. Domínio próprio (recomendado)
-- Registre um domínio `.com.br` no **Registro.br** (~R$ 40/ano), ex: `notaclara.com.br`.
-- Você usará esse domínio no site (`https://notaclara.com.br`) e no e-mail (`nao-responda@notaclara.com.br`).
+- Registre um domínio `.com.br` no **Registro.br** (~R$ 40/ano), ex: `selonfs.com.br`.
+- Você usará esse domínio no site (`https://selonfs.com.br`) e no e-mail (`nao-responda@selonfs.com.br`).
 
 ---
 
@@ -54,7 +54,7 @@ Existem duas formas suportadas pelo sistema:
 3. Copie os registros DNS (**SPF / DKIM / DMARC**) que o Resend mostrar e cole no painel do seu domínio (Registro.br ou Cloudflare).
 4. Gere uma API Key e configure na Vercel:
    - `RESEND_API_KEY=re_...`
-   - `EMAIL_FROM="NotaClara <nao-responda@seudominio.com.br>"`
+   - `EMAIL_FROM="Selo NFS <nao-responda@seudominio.com.br>"`
 
 #### Opção B — **Caixa SMTP tradicional** (Zoho Mail, Hostinger, Titan ou Gmail)
 Configure na Vercel:
@@ -63,7 +63,7 @@ Configure na Vercel:
 - `SMTP_SECURE=false`
 - `SMTP_USER=nao-responda@seudominio.com.br`
 - `SMTP_PASS=senha-de-app`
-- `EMAIL_FROM="NotaClara <nao-responda@seudominio.com.br>"`
+- `EMAIL_FROM="Selo NFS <nao-responda@seudominio.com.br>"`
 
 *(Para Gmail/Workspace, ative verificação em 2 etapas e crie uma **Senha de App** — nunca use a senha normal.)*
 
@@ -73,12 +73,12 @@ Configure na Vercel:
 O sistema já está pronto para autenticar no Google Drive usando **Service Account** e criar pastas automaticamente: `PastaRaiz / <CNPJ> / <AAAA-MM> / NFSe_000001_XXXX.xml`.
 
 Passo a passo:
-1. Crie uma pasta no seu Google Drive, ex: `NotaClara_XMLs`.
+1. Crie uma pasta no seu Google Drive, ex: `SeloNFS_XMLs`.
 2. Copie o **ID da pasta** na URL (`https://drive.google.com/drive/folders/SEU_ID_AQUI`).
 3. Acesse `console.cloud.google.com` → crie um projeto → ative a **Google Drive API**.
-4. Vá em **IAM e administrador → Contas de serviço** → crie uma conta de serviço (ex: `notaclara-drive`).
+4. Vá em **IAM e administrador → Contas de serviço** → crie uma conta de serviço (ex: `selonfs-drive`).
 5. Na aba **Chaves → Adicionar chave → JSON**, baixe o arquivo `.json`.
-6. **Importante:** Compartilhe a pasta `NotaClara_XMLs` no Google Drive com o e-mail `client_email` da Service Account com permissão de **Editor**.
+6. **Importante:** Compartilhe a pasta `SeloNFS_XMLs` no Google Drive com o e-mail `client_email` da Service Account com permissão de **Editor**.
 7. Preencha na Vercel:
    - `GOOGLE_DRIVE_FOLDER_ID` = ID da pasta
    - `GOOGLE_SERVICE_ACCOUNT_EMAIL` = campo `client_email` do JSON
@@ -103,7 +103,7 @@ Conecte um número de celular dedicado em um dos provedores abaixo:
     - `WHATSAPP_PROVIDER=evolution`
     - `EVOLUTION_API_URL=https://sua-evolution.com`
     - `EVOLUTION_API_KEY=...`
-    - `EVOLUTION_INSTANCE=notaclara`
+    - `EVOLUTION_INSTANCE=selonfs`
 - **Z-API** (serviço pago gerenciado, ~R$ 99/mês):
   - `WHATSAPP_PROVIDER=zapi`, `ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN`.
 - **WhatsApp Cloud API (Oficial da Meta)** — sem risco de banimento para volume alto:

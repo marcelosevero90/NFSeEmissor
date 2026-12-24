@@ -44,9 +44,9 @@ export async function POST(req: Request) {
 
       const emailRes = await sendEmail({
         to: user.email,
-        subject: 'NotaClara — Recuperação de senha',
+        subject: 'Selo NFS — Recuperação de senha',
         html: buildResetPasswordEmailHtml(user.name, resetUrl),
-        text: `Para redefinir sua senha NotaClara, acesse: ${resetUrl}`,
+        text: `Para redefinir sua senha Selo NFS, acesse: ${resetUrl}`,
         devHint: resetUrl,
       });
 

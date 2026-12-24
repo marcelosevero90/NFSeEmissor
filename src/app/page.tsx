@@ -14,18 +14,36 @@ import {
 } from 'lucide-react';
 import { getDb } from '@/db';
 import { plans } from '@/db/schema';
+import { SEED_PLANS } from '@/db/seed';
 import { BrandLogo } from '@/components/BrandLogo';
 import { formatBRL } from '@/lib/validators';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const db = await getDb();
-  const planRows = await db
-    .select()
-    .from(plans)
-    .where(eq(plans.active, true))
-    .orderBy(asc(plans.sortOrder));
+  let planRows: Array<{
+    id: string;
+    name: string;
+    tagline: string;
+    priceCents: number;
+    monthlyLimit: number;
+    featuresJson: string;
+    recommended: boolean;
+  }> = SEED_PLANS;
+
+  try {
+    const db = await getDb();
+    const rows = await db
+      .select()
+      .from(plans)
+      .where(eq(plans.active, true))
+      .orderBy(asc(plans.sortOrder));
+    if (rows.length > 0) {
+      planRows = rows;
+    }
+  } catch (err) {
+    console.error('Aviso: usando SEED_PLANS na home devido a erro no DB:', err);
+  }
 
   return (
     <div className="min-h-dvh bg-[#f7f6f2] text-[#14181f]">

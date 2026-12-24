@@ -187,7 +187,7 @@ export default async function PublicInvoicePage({
 
           <footer className="pt-4 border-t border-[#e4e1d8] text-[11px] text-[#6e7582] break-all">
             <p className="font-mono">Chave de acesso: {inv.chaveAcesso}</p>
-            <p className="mt-1">Emitido via NotaClara — NFS-e</p>
+            <p className="mt-1">Emitido via Selo NFS</p>
           </footer>
         </article>
       </div>

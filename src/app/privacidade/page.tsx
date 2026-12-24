@@ -24,13 +24,13 @@ export default function PrivacidadePage() {
             Política de Privacidade, Proteção de Dados e Guarda Fiscal
           </h1>
           <p className="text-sm text-[#525866] leading-relaxed">
-            O NotaClara foi projetado seguindo os princípios de minimização, segurança e transparência exigidos pela Lei Geral de Proteção de Dados (LGPD).
+            O Selo NFS foi projetado seguindo os princípios de minimização, segurança e transparência exigidos pela Lei Geral de Proteção de Dados (LGPD).
           </p>
 
           <section className="space-y-2">
             <h2 className="text-lg font-bold">1. Papéis no tratamento de dados</h2>
             <p className="text-sm text-[#374151] leading-relaxed">
-              Em relação aos dados dos <strong>clientes finais (tomadores de serviço)</strong> cadastrados para emissão de NFS-e, a empresa assinante atua como <strong>Controladora</strong> e o NotaClara atua como <strong>Operador</strong>, tratando os dados estritamente para emitir, armazenar e enviar os documentos fiscais solicitados.
+              Em relação aos dados dos <strong>clientes finais (tomadores de serviço)</strong> cadastrados para emissão de NFS-e, a empresa assinante atua como <strong>Controladora</strong> e o Selo NFS atua como <strong>Operador</strong>, tratando os dados estritamente para emitir, armazenar e enviar os documentos fiscais solicitados.
             </p>
           </section>
 

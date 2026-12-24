@@ -147,9 +147,9 @@ export async function POST(req: Request) {
     const verifyUrl = `${getAppUrl(req)}/verificar-email?token=${encodeURIComponent(rawToken)}`;
     const emailRes = await sendEmail({
       to: data.email,
-      subject: 'NotaClara — Confirme seu e-mail de acesso',
+      subject: 'Selo NFS — Confirme seu e-mail de acesso',
       html: buildVerificationEmailHtml(data.name, code, verifyUrl),
-      text: `Seu código de confirmação NotaClara é: ${code}. Ou acesse: ${verifyUrl}`,
+      text: `Seu código de confirmação Selo NFS é: ${code}. Ou acesse: ${verifyUrl}`,
       devHint: `Código: ${code} | Link: ${verifyUrl}`,
     });
 

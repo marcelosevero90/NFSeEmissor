@@ -31,9 +31,9 @@ export async function POST(req: Request) {
 
   const emailRes = await sendEmail({
     to: ctx.user.email,
-    subject: 'NotaClara — Novo código de confirmação',
+    subject: 'Selo NFS — Novo código de confirmação',
     html: buildVerificationEmailHtml(ctx.user.name, code, verifyUrl),
-    text: `Seu código NotaClara: ${code}. Link: ${verifyUrl}`,
+    text: `Seu código Selo NFS: ${code}. Link: ${verifyUrl}`,
     devHint: `Código: ${code} | Link: ${verifyUrl}`,
   });
 

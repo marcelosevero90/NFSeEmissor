@@ -127,7 +127,7 @@ function CadastroForm() {
         return;
       }
       if (data.devCode) {
-        sessionStorage.setItem('notaclara_dev_verify_code', data.devCode);
+        sessionStorage.setItem('selonfs_dev_verify_code', data.devCode);
       }
       router.push('/verificar-email');
       router.refresh();

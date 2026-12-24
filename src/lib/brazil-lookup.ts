@@ -40,7 +40,7 @@ export async function lookupCnpj(rawCnpj: string): Promise<CnpjLookupResult> {
   // Tentativa 1: BrasilAPI
   try {
     const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, {
-      headers: { 'User-Agent': 'NotaClara/1.0' },
+      headers: { 'User-Agent': 'SeloNFS/1.0' },
       signal: AbortSignal.timeout(7000),
       cache: 'no-store',
     });

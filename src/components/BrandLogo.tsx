@@ -27,11 +27,11 @@ export function BrandLogo({ href = '/', compact = false }: { href?: string; comp
         />
       </svg>
       <span className="font-bold tracking-tight text-[#14181f] text-[1.06rem] leading-none">
-        Nota<span className="text-[#0f6e56]">Clara</span>
+        Selo <span className="text-[#0f6e56]">NFS</span>
       </span>
       {!compact && (
         <span className="hidden sm:inline-block text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#f1efe8] text-[#525866] border border-[#e4e1d8]">
-          NFS-e
+          Emissor
         </span>
       )}
     </Link>

@@ -6,7 +6,7 @@ function deriveKey(): Buffer {
   const raw =
     process.env.ENCRYPTION_KEY?.trim() ||
     process.env.SESSION_SECRET?.trim() ||
-    'notaclara-dev-local-encryption-key-change-in-production-2026';
+    'selonfs-dev-local-encryption-key-change-in-production-2026';
   return crypto.createHash('sha256').update(raw).digest();
 }
 

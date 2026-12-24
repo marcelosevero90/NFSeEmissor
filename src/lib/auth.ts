@@ -7,12 +7,12 @@ import { users, companies, companyMembers, subscriptions, plans, invoices, audit
 import { newId } from './crypto';
 import { currentCompetencia } from './validators';
 
-export const SESSION_COOKIE_NAME = 'notaclara_session';
+export const SESSION_COOKIE_NAME = 'selonfs_session';
 
 function getSessionSecret(): Uint8Array {
   const secret =
     process.env.SESSION_SECRET?.trim() ||
-    'notaclara-dev-session-secret-change-in-production-2026';
+    'selonfs-dev-session-secret-change-in-production-2026';
   return new TextEncoder().encode(secret);
 }
 

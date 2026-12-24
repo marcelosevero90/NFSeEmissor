@@ -32,7 +32,7 @@ export async function createMercadoPagoSubscription(input: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      reason: `NotaClara NFS-e — Plano ${input.planName}`,
+      reason: `Selo NFS — Plano ${input.planName}`,
       external_reference: `${input.companyId}:${input.planId}`,
       payer_email: input.payerEmail,
       auto_recurring: {

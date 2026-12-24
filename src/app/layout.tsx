@@ -17,14 +17,14 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'NotaClara — Emissão simples de NFS-e pelo celular',
+  title: 'Selo NFS — Emissão simples de NFS-e pelo celular',
   description:
     'Emita Notas Fiscais de Serviço em segundos pelo celular ou computador, com autopreenchimento por CNPJ/CEP, envio via WhatsApp e e-mail, guarda de XML no Google Drive e conformidade LGPD.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'NotaClara',
+    title: 'Selo NFS',
   },
 };
 

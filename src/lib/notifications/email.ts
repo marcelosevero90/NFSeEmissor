@@ -21,7 +21,7 @@ export function getEmailProvider(): 'resend' | 'smtp' | 'dev_log' {
 }
 
 function getFromAddress(): string {
-  return process.env.EMAIL_FROM?.trim() || 'NotaClara <nao-responda@notaclara.com.br>';
+  return process.env.EMAIL_FROM?.trim() || 'Selo NFS <nao-responda@selonfs.com.br>';
 }
 
 export async function sendEmail(input: {
@@ -103,7 +103,7 @@ function wrapEmailLayout(title: string, bodyHtml: string): string {
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E4E1D8;border-radius:12px;overflow:hidden;">
     <tr>
       <td style="padding:20px 28px;border-bottom:1px solid #E4E1D8;background:#FFFFFF;">
-        <span style="font-size:17px;font-weight:700;color:#0F6E56;letter-spacing:-0.02em;">NotaClara</span>
+        <span style="font-size:17px;font-weight:700;color:#0F6E56;letter-spacing:-0.02em;">Selo NFS</span>
         <span style="font-size:12px;color:#525866;margin-left:8px;">Emissor de NFS-e</span>
       </td>
     </tr>
@@ -115,7 +115,7 @@ function wrapEmailLayout(title: string, bodyHtml: string): string {
     </tr>
     <tr>
       <td style="padding:16px 28px;background:#FAF9F5;border-top:1px solid #E4E1D8;font-size:12px;color:#6B7280;">
-        Enviado automaticamente pelo NotaClara. Dados protegidos conforme a LGPD.
+        Enviado automaticamente pelo Selo NFS. Dados protegidos conforme a LGPD.
       </td>
     </tr>
   </table>
@@ -138,7 +138,7 @@ export function buildVerificationEmailHtml(name: string, code: string, verifyUrl
 export function buildResetPasswordEmailHtml(name: string, resetUrl: string): string {
   return wrapEmailLayout(
     'Redefinir senha',
-    `<p style="font-size:15px;line-height:1.6;color:#374151;margin:0 0 16px;">Olá, ${name}. Recebemos um pedido para criar uma nova senha na sua conta NotaClara.</p>
+    `<p style="font-size:15px;line-height:1.6;color:#374151;margin:0 0 16px;">Olá, ${name}. Recebemos um pedido para criar uma nova senha na sua conta Selo NFS.</p>
      <a href="${resetUrl}" style="display:inline-block;background:#0F6E56;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;margin:0 0 16px;">Criar nova senha</a>
      <p style="font-size:13px;line-height:1.5;color:#6B7280;margin:16px 0 0;">Este link expira em 1 hora. Se você não pediu essa troca, basta ignorar este e-mail.</p>`
   );

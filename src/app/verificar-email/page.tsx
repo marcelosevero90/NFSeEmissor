@@ -18,7 +18,7 @@ function VerificarEmailContent() {
   const [resending, setResending] = useState(false);
 
   useEffect(() => {
-    const savedDev = sessionStorage.getItem('notaclara_dev_verify_code');
+    const savedDev = sessionStorage.getItem('selonfs_dev_verify_code');
     if (savedDev) setDevCode(savedDev);
   }, []);
 
@@ -34,7 +34,7 @@ function VerificarEmailContent() {
         const d = await res.json();
         if (res.ok) {
           setStatus('done');
-          sessionStorage.removeItem('notaclara_dev_verify_code');
+          sessionStorage.removeItem('selonfs_dev_verify_code');
         } else {
           setStatus('error');
           setMessage(d.error || 'Link inválido ou expirado.');
@@ -62,7 +62,7 @@ function VerificarEmailContent() {
         setMessage(d.error || 'Código incorreto.');
         return;
       }
-      sessionStorage.removeItem('notaclara_dev_verify_code');
+      sessionStorage.removeItem('selonfs_dev_verify_code');
       setStatus('done');
     } catch {
       setStatus('error');
