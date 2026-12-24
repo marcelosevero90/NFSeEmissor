@@ -1,0 +1,6 @@
+export const SUPPORT_WHATSAPP_DISPLAY = '(49) 9 8859-5465';
+export const SUPPORT_WHATSAPP_URL =
+  'https://wa.me/5549988595465?text=Ol%C3%A1!%20Preciso%20de%20suporte%20no%20Selo%20NFS.';
+export const SUPPORT_EMAIL = 'fmstecnoinfo@gmail.com';
+export const SUPPORT_HOURS = 'Segunda a sexta, das 08h às 18h';
+export const SUPPORT_HOURS_SHORT = 'Seg a sex, 08h às 18h';

@@ -66,8 +66,14 @@ export async function PATCH(req: Request) {
     }
 
     // Upload de certificado digital A1 (.pfx) validado e criptografado com AES-256-GCM
-    let certInfo: { subjectCn: string; validUntil: string; isExpired: boolean } | null = null;
+    let certInfo: { filename: string; subjectCn: string; validUntil: string; isExpired: boolean } | null = null;
     if (body.certificadoPfxBase64 && typeof body.certificadoPfxBase64 === 'string') {
+      if (body.certificadoPfxBase64.length > 600_000) {
+        return NextResponse.json(
+          { error: 'Arquivo do Certificado Digital A1 muito grande. Envie um arquivo .pfx/.p12 válido (até ~450 KB).' },
+          { status: 400 }
+        );
+      }
       const certPass = typeof body.certificadoSenha === 'string' ? body.certificadoSenha : '';
       let parsedCert;
       try {
@@ -86,11 +92,13 @@ export async function PATCH(req: Request) {
           { status: 400 }
         );
       }
+      const filename = String(body.certificadoNome ?? 'certificado-a1.pfx');
       updates.certificadoPfxEnc = encryptSecret(body.certificadoPfxBase64);
-      updates.certificadoNome = String(body.certificadoNome ?? 'certificado-a1.pfx');
+      updates.certificadoNome = filename;
       updates.certificadoSenhaEnc = encryptSecret(certPass);
       updates.certificadoValidade = parsedCert.validUntil;
       certInfo = {
+        filename,
         subjectCn: parsedCert.subjectCn,
         validUntil: parsedCert.validUntil.toISOString(),
         isExpired: parsedCert.isExpired,

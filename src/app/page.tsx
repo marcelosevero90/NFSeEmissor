@@ -11,12 +11,21 @@ import {
   ShieldCheck,
   Building2,
   Repeat2,
+  Headphones,
+  Clock,
 } from 'lucide-react';
 import { getDb } from '@/db';
 import { plans } from '@/db/schema';
 import { SEED_PLANS } from '@/db/seed';
 import { BrandLogo } from '@/components/BrandLogo';
 import { formatBRL } from '@/lib/validators';
+import {
+  SUPPORT_WHATSAPP_DISPLAY,
+  SUPPORT_WHATSAPP_URL,
+  SUPPORT_EMAIL,
+  SUPPORT_HOURS,
+  SUPPORT_HOURS_SHORT,
+} from '@/lib/support';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +64,7 @@ export default async function HomePage() {
             <a href="#como-funciona" className="hover:text-[#14181f]">Como funciona</a>
             <a href="#facilitadores" className="hover:text-[#14181f]">Facilitadores</a>
             <a href="#planos" className="hover:text-[#14181f]">Planos</a>
+            <a href="#suporte" className="hover:text-[#14181f]">Suporte</a>
             <Link href="/privacidade" className="hover:text-[#14181f]">LGPD</Link>
           </nav>
           <div className="flex items-center gap-2.5">
@@ -325,15 +335,72 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
+        {/* Suporte */}
+        <section id="suporte" className="border-t border-[#e4e1d8] bg-[#f7f6f2] py-14">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="card p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-2 max-w-xl">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0f6e56]">
+                  <Headphones className="w-4 h-4" aria-hidden="true" />
+                  Suporte Selo NFS
+                </span>
+                <h2 className="text-2xl font-bold tracking-tight text-[#14181f]">
+                  Suporte humano para ajudar na sua emissão
+                </h2>
+                <p className="text-sm text-[#525866] leading-relaxed">
+                  Precisa de ajuda com o cadastro, certificado digital A1 ou primeira nota fiscal? Fale direto com nossa equipe.
+                </p>
+                <p className="text-xs font-medium text-[#525866] inline-flex items-center gap-1.5 pt-1">
+                  <Clock className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
+                  Atendimento: {SUPPORT_HOURS}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+                <a
+                  href={SUPPORT_WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary text-sm"
+                >
+                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                  WhatsApp {SUPPORT_WHATSAPP_DISPLAY}
+                </a>
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}`}
+                  className="btn-secondary text-sm"
+                >
+                  <Mail className="w-4 h-4 text-[#0f6e56]" aria-hidden="true" />
+                  {SUPPORT_EMAIL}
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
       <footer className="border-t border-[#e4e1d8] bg-[#f7f6f2] py-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-[#525866]">
-          <div>
+          <div className="space-y-1.5">
             <BrandLogo />
-            <p className="text-xs text-[#6e7582] mt-2 inline-flex items-center gap-1.5 ml-1">
+            <p className="text-xs text-[#6e7582] inline-flex items-center gap-1.5 ml-1">
               <ShieldCheck className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
               Conformidade LGPD (Lei 13.709/2018) e guarda fiscal segura.
+            </p>
+            <p className="text-xs text-[#6e7582] ml-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <a
+                href={SUPPORT_WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#0f6e56] font-medium"
+              >
+                WhatsApp: {SUPPORT_WHATSAPP_DISPLAY}
+              </a>
+              <span aria-hidden="true">•</span>
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-[#0f6e56] font-medium">
+                {SUPPORT_EMAIL}
+              </a>
+              <span aria-hidden="true">•</span>
+              <span>{SUPPORT_HOURS_SHORT}</span>
             </p>
           </div>
           <div className="flex flex-wrap gap-5 text-xs font-medium">

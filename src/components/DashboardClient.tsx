@@ -259,14 +259,14 @@ export function DashboardClient(props: {
       <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <search className="relative flex-1 max-w-md">
           <label htmlFor="search-invoices" className="visually-hidden">Buscar notas por número, cliente ou documento</label>
-          <Search className="w-4 h-4 text-[#6e7582] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <Search className="w-4 h-4 text-[#6e7582] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
             id="search-invoices"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar por número, cliente ou CNPJ/CPF..."
-            className="input-field pl-9 min-h-[42px]"
+            className="input-field pl-10 min-h-[42px]"
           />
         </search>
 

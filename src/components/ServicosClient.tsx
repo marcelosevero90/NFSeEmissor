@@ -164,13 +164,13 @@ export function ServicosClient({
               Atalho: escolher da tabela pronta LC 116 / NBS ({catalog.length} itens)
             </p>
             <div className="relative">
-              <Search className="w-4 h-4 text-[#6e7582] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+              <Search className="w-4 h-4 text-[#6e7582] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
                 type="search"
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 placeholder="Ex: psicologia, suporte, marketing, 01.07..."
-                className="input-field pl-9 min-h-[40px] text-sm"
+                className="input-field pl-10 min-h-[40px] text-sm"
               />
             </div>
             <div className="max-h-40 overflow-y-auto divide-y divide-[#e4e1d8] border border-[#e4e1d8] rounded-lg bg-white">

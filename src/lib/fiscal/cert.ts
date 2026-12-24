@@ -18,15 +18,17 @@ export function parsePfxCertificate(pfxBase64: string, password: string): Parsed
   try {
     const cleanB64 = pfxBase64.replace(/^data:[^;]+;base64,/, '').trim();
     const derBytes = forge.util.decode64(cleanB64);
-    const asn1 = forge.asn1.fromDer(derBytes);
-    p12 = forge.pkcs12.pkcs12FromAsn1(asn1, password ?? '');
+    const asn1 = forge.asn1.fromDer(derBytes, false);
+    p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, password ?? '');
   } catch (err) {
     const msg = err instanceof Error ? err.message : '';
-    if (msg.toLowerCase().includes('mac') || msg.toLowerCase().includes('password')) {
+    console.error('Erro ao ler PKCS#12 (.pfx):', msg);
+    if (/mac|password|shrouded|invalid password/i.test(msg)) {
       throw new Error('Senha do Certificado Digital A1 incorreta.');
     }
     throw new Error(
-      'Não foi possível ler o arquivo .pfx/.p12. Confira se o arquivo é um Certificado A1 válido e se a senha está correta.'
+      'Não foi possível ler o arquivo .pfx/.p12. Confira se o arquivo é um Certificado A1 válido e se a senha está correta.' +
+        (msg ? ` (Detalhe: ${msg})` : '')
     );
   }
 
@@ -59,7 +61,12 @@ export function parsePfxCertificate(pfxBase64: string, password: string): Parsed
     certs.find((c) => {
       const pub = c.publicKey as forge.pki.rsa.PublicKey;
       return pub?.n && rsaKey?.n && pub.n.toString(16) === rsaKey.n.toString(16);
-    }) ?? certs[0];
+    }) ??
+    certs.find((c) => {
+      const bc = c.getExtension('basicConstraints') as { cA?: boolean } | null;
+      return !bc?.cA;
+    }) ??
+    certs[0];
 
   const orderedCerts = [leafCert, ...certs.filter((c) => c !== leafCert)];
   const privateKeyPem = forge.pki.privateKeyToPem(keyBag.key);

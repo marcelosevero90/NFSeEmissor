@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UserPlus, Search, Loader2, Trash2, FilePlus2 } from 'lucide-react';
+import { UserPlus, Search, Loader2, Trash2, FilePlus2, Pencil } from 'lucide-react';
 import {
   formatCnpj,
   formatCpf,
@@ -19,14 +19,18 @@ interface CustomerRow {
   tipoPessoa: string;
   documento: string;
   nome: string;
+  nomeFantasia?: string | null;
+  inscricaoMunicipal?: string | null;
   email: string | null;
   telefoneWhatsapp: string | null;
   cep: string | null;
   logradouro: string | null;
   numero: string | null;
+  complemento?: string | null;
   bairro: string | null;
   cidade: string | null;
   uf: string | null;
+  codIbge?: string | null;
 }
 
 const EMPTY_FORM = {
@@ -52,6 +56,7 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
   const [list, setList] = useState(initialCustomers);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [lookingUp, setLookingUp] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -118,13 +123,46 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
     }));
   }
 
+  function openCreateDialog() {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    setError('');
+    setOpen(true);
+  }
+
+  function openEditDialog(c: CustomerRow) {
+    const tipo = c.tipoPessoa === 'PF' ? 'PF' : 'PJ';
+    setEditingId(c.id);
+    setForm({
+      tipoPessoa: tipo,
+      documento: tipo === 'PJ' ? formatCnpj(c.documento) : formatCpf(c.documento),
+      nome: c.nome ?? '',
+      nomeFantasia: c.nomeFantasia ?? '',
+      inscricaoMunicipal: c.inscricaoMunicipal ?? '',
+      email: c.email ?? '',
+      telefoneWhatsapp: c.telefoneWhatsapp ? formatPhone(c.telefoneWhatsapp) : '',
+      cep: c.cep ? formatCep(c.cep) : '',
+      logradouro: c.logradouro ?? '',
+      numero: c.numero ?? '',
+      complemento: c.complemento ?? '',
+      bairro: c.bairro ?? '',
+      cidade: c.cidade ?? '',
+      uf: c.uf ?? '',
+      codIbge: c.codIbge ?? '',
+    });
+    setError('');
+    setOpen(true);
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError('');
     try {
-      const res = await fetch('/api/customers', {
-        method: 'POST',
+      const url = editingId ? `/api/customers/${editingId}` : '/api/customers';
+      const method = editingId ? 'PATCH' : 'POST';
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       });
@@ -133,10 +171,16 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
         setError(d.error || 'Erro ao salvar cliente.');
         return;
       }
-      setList((prev) => [d.customer, ...prev]);
+      if (editingId) {
+        setList((prev) => prev.map((c) => (c.id === editingId ? d.customer : c)));
+        setFeedback('Cliente atualizado com sucesso.');
+      } else {
+        setList((prev) => [d.customer, ...prev]);
+        setFeedback('Cliente cadastrado com sucesso.');
+      }
+      setEditingId(null);
       setForm(EMPTY_FORM);
       setOpen(false);
-      setFeedback('Cliente cadastrado com sucesso.');
       router.refresh();
     } finally {
       setSaving(false);
@@ -164,7 +208,7 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
             Cadastre pelo CNPJ ou CEP e os dados de endereço já vêm preenchidos.
           </p>
         </div>
-        <button type="button" onClick={() => setOpen(true)} className="btn-primary text-sm">
+        <button type="button" onClick={openCreateDialog} className="btn-primary text-sm">
           <UserPlus className="w-4 h-4" aria-hidden="true" />
           Novo cliente
         </button>
@@ -179,14 +223,14 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
       <div className="card p-4">
         <search className="relative max-w-md">
           <label htmlFor="search-cli" className="visually-hidden">Buscar clientes</label>
-          <Search className="w-4 h-4 text-[#6e7582] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <Search className="w-4 h-4 text-[#6e7582] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
             id="search-cli"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar por nome, CNPJ/CPF ou e-mail..."
-            className="input-field pl-9 min-h-[42px]"
+            className="input-field pl-10 min-h-[42px]"
           />
         </search>
       </div>
@@ -195,7 +239,7 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
         {filtered.length === 0 ? (
           <div className="p-10 text-center space-y-3">
             <p className="text-sm text-[#525866]">Nenhum cliente cadastrado ainda.</p>
-            <button type="button" onClick={() => setOpen(true)} className="btn-primary text-sm">
+            <button type="button" onClick={openCreateDialog} className="btn-primary text-sm">
               Cadastrar primeiro cliente
             </button>
           </div>
@@ -229,7 +273,7 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
                       )}
                     </td>
                     <td data-label="Ações">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <Link
                           href={`/app/emitir?cliente=${c.id}`}
                           className="btn-secondary min-h-[36px] px-3 text-xs"
@@ -237,6 +281,15 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
                           <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" />
                           Emitir nota
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => openEditDialog(c)}
+                          aria-label={`Editar ${c.nome}`}
+                          className="btn-secondary min-h-[36px] px-3 text-xs"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          Editar
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleDelete(c.id)}
@@ -255,7 +308,16 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
         )}
       </section>
 
-      <NativeDialog open={open} onClose={() => setOpen(false)} title="Novo cliente" maxWidth="620px">
+      <NativeDialog
+        open={open}
+        onClose={() => {
+          setOpen(false);
+          setEditingId(null);
+          setError('');
+        }}
+        title={editingId ? 'Editar cliente' : 'Novo cliente'}
+        maxWidth="620px"
+      >
         <form onSubmit={handleSave} className="space-y-4">
           {error && (
             <div role="alert" className="p-3 rounded-lg bg-[#fef3f2] border border-[#f5ccc8] text-xs text-[#b42318]">
@@ -387,7 +449,16 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
           </div>
 
           <div className="grid sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-5">
+            <div className="sm:col-span-4">
+              <label htmlFor="cli-comp" className="field-label">Complemento</label>
+              <input
+                id="cli-comp"
+                value={form.complemento}
+                onChange={(e) => setForm((p) => ({ ...p, complemento: e.target.value }))}
+                className="input-field"
+              />
+            </div>
+            <div className="sm:col-span-3">
               <label htmlFor="cli-bairro" className="field-label">Bairro</label>
               <input
                 id="cli-bairro"
@@ -396,7 +467,7 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
                 className="input-field"
               />
             </div>
-            <div className="sm:col-span-5">
+            <div className="sm:col-span-3">
               <label htmlFor="cli-cidade" className="field-label">Cidade</label>
               <input
                 id="cli-cidade"
@@ -418,9 +489,19 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setOpen(false)} className="btn-secondary">Cancelar</button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setEditingId(null);
+                setError('');
+              }}
+              className="btn-secondary"
+            >
+              Cancelar
+            </button>
             <button type="submit" disabled={saving} className="btn-primary">
-              {saving ? 'Salvando...' : 'Salvar cliente'}
+              {saving ? 'Salvando...' : editingId ? 'Salvar alterações' : 'Salvar cliente'}
             </button>
           </div>
         </form>

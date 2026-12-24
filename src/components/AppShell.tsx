@@ -17,9 +17,18 @@ import {
   Clock,
   MailWarning,
   LayoutGrid,
+  MessageCircle,
+  Mail,
+  Headphones,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { formatCnpj } from '@/lib/validators';
+import {
+  SUPPORT_WHATSAPP_DISPLAY,
+  SUPPORT_WHATSAPP_URL,
+  SUPPORT_EMAIL,
+  SUPPORT_HOURS_SHORT,
+} from '@/lib/support';
 
 export interface AppShellContext {
   user: {
@@ -191,6 +200,30 @@ export function AppShell({
             </Link>
           </div>
 
+          <div className="bg-[#faf9f5] border border-[#e4e1d8] rounded-lg p-3 space-y-1.5 text-[11px]">
+            <p className="font-semibold text-[#14181f] inline-flex items-center gap-1.5">
+              <Headphones className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
+              Suporte
+            </p>
+            <a
+              href={SUPPORT_WHATSAPP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-[#0f6e56] font-medium hover:underline"
+            >
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{SUPPORT_WHATSAPP_DISPLAY}</span>
+            </a>
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="flex items-center gap-1.5 text-[#525866] hover:text-[#14181f] hover:underline"
+            >
+              <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{SUPPORT_EMAIL}</span>
+            </a>
+            <p className="text-[#6e7582]">{SUPPORT_HOURS_SHORT}</p>
+          </div>
+
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#14181f] truncate">{context.user.name}</p>
@@ -299,14 +332,39 @@ export function AppShell({
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
           {children}
-          <footer className="mt-12 pt-5 border-t border-[#e4e1d8] flex flex-wrap items-center justify-between gap-3 text-xs text-[#6e7582]">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
-              Dados protegidos (LGPD) • XMLs mantidos por 5 anos
-            </span>
-            <Link href="/privacidade" className="hover:text-[#14181f] underline">
-              Política de Privacidade e LGPD
-            </Link>
+          <footer className="mt-12 pt-5 border-t border-[#e4e1d8] space-y-3 text-xs text-[#6e7582]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <span className="font-semibold text-[#14181f] inline-flex items-center gap-1.5">
+                <Headphones className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
+                Suporte:
+              </span>
+              <a
+                href={SUPPORT_WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#0f6e56] font-medium hover:underline"
+              >
+                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                {SUPPORT_WHATSAPP_DISPLAY}
+              </a>
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="inline-flex items-center gap-1 text-[#525866] hover:text-[#14181f] hover:underline"
+              >
+                <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                {SUPPORT_EMAIL}
+              </a>
+              <span>{SUPPORT_HOURS_SHORT}</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
+                Dados protegidos (LGPD) • XMLs mantidos por 5 anos
+              </span>
+              <Link href="/privacidade" className="hover:text-[#14181f] underline">
+                Política de Privacidade e LGPD
+              </Link>
+            </div>
           </footer>
         </main>
       </div>

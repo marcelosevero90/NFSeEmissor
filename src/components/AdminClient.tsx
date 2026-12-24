@@ -492,14 +492,14 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
 
               <search className="relative w-full md:max-w-xs">
                 <label htmlFor="admin-search" className="visually-hidden">Buscar no painel admin</label>
-                <Search className="w-4 h-4 text-[#6e7582] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <Search className="w-4 h-4 text-[#6e7582] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 <input
                   id="admin-search"
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Buscar nome, CNPJ ou e-mail..."
-                  className="input-field pl-9 min-h-[42px]"
+                  className="input-field pl-10 min-h-[42px]"
                 />
               </search>
             </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck, Lock, Download, Save, CheckCircle2, AlertCircle } from 'lucide-react';
 import { formatCnpj, formatPhone, formatDateTimeBR } from '@/lib/validators';
@@ -35,12 +35,13 @@ export function ConfiguracoesClient(props: {
 }) {
   const router = useRouter();
   const [form, setForm] = useState(props.company);
+  const certInputRef = useRef<HTMLInputElement>(null);
   const [certPassword, setCertPassword] = useState('');
   const [certFile, setCertFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [testingCert, setTestingCert] = useState(false);
   const [certTestResult, setCertTestResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   async function handleTestNacional() {
     setTestingCert(true);
@@ -74,8 +75,17 @@ export function ConfiguracoesClient(props: {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    setFeedback(null);
+
+    if (certFile && !certPassword.trim()) {
+      setFeedback({
+        type: 'error',
+        text: 'Informe a senha do Certificado Digital A1 antes de salvar.',
+      });
+      return;
+    }
+
     setSaving(true);
-    setFeedback('');
     try {
       const payload: Record<string, unknown> = {
         razaoSocial: form.razaoSocial,
@@ -102,35 +112,84 @@ export function ConfiguracoesClient(props: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+
+      let data: {
+        error?: string;
+        certificate?: { filename?: string; validUntil: string };
+      } = {};
+      try {
+        data = await res.json();
+      } catch {
+        setFeedback({
+          type: 'error',
+          text: `Resposta inválida do servidor (HTTP ${res.status}). Tente novamente.`,
+        });
+        return;
+      }
+
       if (!res.ok) {
-        setFeedback(data.error || 'Erro ao salvar configurações.');
+        setFeedback({
+          type: 'error',
+          text: data.error || 'Erro ao salvar configurações.',
+        });
         return;
       }
       if (data.certificate) {
         setForm((p) => ({
           ...p,
           temCertificado: true,
-          certificadoValidade: data.certificate.validUntil,
+          certificadoNome: data.certificate?.filename || certFile?.name || p.certificadoNome,
+          certificadoValidade: data.certificate!.validUntil,
         }));
       }
-      setFeedback('Configurações salvas com segurança.');
+      setFeedback({
+        type: 'success',
+        text: data.certificate
+          ? 'Configurações e Certificado Digital A1 salvos com segurança.'
+          : 'Configurações salvas com segurança.',
+      });
       setCertFile(null);
       setCertPassword('');
+      if (certInputRef.current) certInputRef.current.value = '';
       router.refresh();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error && err.message
+            ? `Falha ao salvar: ${err.message}`
+            : 'Falha de conexão ao salvar configurações. Tente novamente.',
+      });
     } finally {
       setSaving(false);
     }
   }
 
+  function FeedbackBanner() {
+    if (!feedback) return null;
+    const isError = feedback.type === 'error';
+    return (
+      <div
+        role={isError ? 'alert' : 'status'}
+        className={`p-3.5 rounded-lg border text-sm flex items-center gap-2 ${
+          isError
+            ? 'bg-[#fef3f2] border-[#f5ccc8] text-[#b42318]'
+            : 'bg-[#ecf6f2] border-[#bdded3] text-[#0f6e56]'
+        }`}
+      >
+        {isError ? (
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+        ) : (
+          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+        )}
+        <span>{feedback.text}</span>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 max-w-4xl">
-      {feedback && (
-        <div role="status" className="p-3.5 rounded-lg bg-[#ecf6f2] border border-[#bdded3] text-sm text-[#0f6e56] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-          {feedback}
-        </div>
-      )}
+      <FeedbackBanner />
 
       {/* Status das integrações do servidor */}
       <section className="card p-5 space-y-3">
@@ -235,6 +294,7 @@ export function ConfiguracoesClient(props: {
             <div>
               <label htmlFor="cfg-pfx" className="field-label">Arquivo .pfx / .p12</label>
               <input
+                ref={certInputRef}
                 id="cfg-pfx"
                 type="file"
                 accept=".pfx,.p12"
@@ -282,6 +342,8 @@ export function ConfiguracoesClient(props: {
             </div>
           )}
         </section>
+
+        <FeedbackBanner />
 
         <button type="submit" disabled={saving} className="btn-primary">
           <Save className="w-4 h-4" aria-hidden="true" />

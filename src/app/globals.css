@@ -47,6 +47,7 @@
 }
 
 /* Botões e controles base com alvo de toque confortável (>= 44px–48px) */
+@layer components {
 .btn-primary {
   display: inline-flex;
   align-items: center;
@@ -157,6 +158,7 @@ textarea.input-field {
 }
 .tabular {
   font-variant-numeric: tabular-nums;
+}
 }
 
 /* Native <dialog> scroll containment (Modern Web Guidance) */
