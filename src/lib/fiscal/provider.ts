@@ -180,6 +180,7 @@ export async function emitirNfse(
 export async function cancelarNfse(input: {
   chaveAcesso: string;
   motivo: string;
+  codigoMotivo?: '1' | '2' | '9';
   cnpjAutor?: string;
   ambiente?: 'homologacao' | 'producao';
   provedorOrigem?: string;
@@ -196,6 +197,7 @@ export async function cancelarNfse(input: {
       chaveAcesso: input.chaveAcesso,
       cnpjAutor: input.cnpjAutor,
       motivo: input.motivo,
+      codigoMotivo: input.codigoMotivo,
       ambiente: input.ambiente === 'producao' ? 'producao' : 'homologacao',
       certCreds: input.certCreds,
     });

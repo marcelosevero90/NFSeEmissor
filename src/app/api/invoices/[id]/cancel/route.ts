@@ -15,13 +15,18 @@ export async function POST(
   if (!ctx) return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
 
   const { id } = await context.params;
-  const { motivo } = (await req.json().catch(() => ({}))) as { motivo?: string };
-  if (!motivo || motivo.trim().length < 5) {
+  const { motivo, codigoMotivo } = (await req.json().catch(() => ({}))) as {
+    motivo?: string;
+    codigoMotivo?: string;
+  };
+  if (!motivo || motivo.trim().length < 15) {
     return NextResponse.json(
-      { error: 'Informe um motivo de cancelamento com pelo menos 5 caracteres.' },
+      { error: 'Informe uma justificativa com pelo menos 15 caracteres (exigência da Receita Federal).' },
       { status: 400 }
     );
   }
+  const cMotivo: '1' | '2' | '9' =
+    codigoMotivo === '2' || codigoMotivo === '9' ? codigoMotivo : '1';
 
   const db = await getDb();
   const [inv] = await db
@@ -49,6 +54,7 @@ export async function POST(
     await cancelarNfse({
       chaveAcesso: inv.chaveAcesso,
       motivo: motivo.trim(),
+      codigoMotivo: cMotivo,
       cnpjAutor: ctx.activeCompany.cnpj,
       ambiente: inv.ambiente === 'producao' ? 'producao' : 'homologacao',
       provedorOrigem: inv.provedorFiscal,

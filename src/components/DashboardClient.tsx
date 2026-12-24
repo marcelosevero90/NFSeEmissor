@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -14,6 +14,10 @@ import {
   ExternalLink,
   XCircle,
   HardDrive,
+  Loader2,
+  Check,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import { formatBRL, formatDateBR, formatDocument } from '@/lib/validators';
 import { StatusBadge } from './StatusBadge';
@@ -59,11 +63,28 @@ export function DashboardClient(props: {
 }) {
   const router = useRouter();
   const [query, setQuery] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<DashboardInvoice | null>(null);
+  const [cancelCodigoMotivo, setCancelCodigoMotivo] = useState<'1' | '2' | '9'>('1');
   const [cancelMotivo, setCancelMotivo] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [cancelStep, setCancelStep] = useState(0);
+  const [cancelOverlay, setCancelOverlay] = useState<{
+    state: 'idle' | 'processing' | 'success' | 'error';
+    numero?: number;
+    message?: string;
+  }>({ state: 'idle' });
   const [sendingZip, setSendingZip] = useState(false);
+
+  useEffect(() => {
+    if (cancelOverlay.state !== 'processing') return;
+    const t1 = window.setTimeout(() => setCancelStep(1), 900);
+    const t2 = window.setTimeout(() => setCancelStep(2), 2600);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [cancelOverlay.state]);
 
   const filtered = props.initialInvoices.filter((inv) => {
     if (!query.trim()) return true;
@@ -89,14 +110,15 @@ export function DashboardClient(props: {
     });
     const d = await res.json();
     if (!res.ok) {
-      setFeedback(d.error || 'Erro ao enviar e-mail.');
+      setFeedback({ type: 'error', text: d.error || 'Erro ao enviar e-mail.' });
       return;
     }
-    setFeedback(
-      d.sent
-        ? `NFS-e nº ${inv.numero} enviada para ${email} com XML anexado.`
-        : `E-mail preparado para ${email} (configure RESEND_API_KEY ou SMTP para envio real).`
-    );
+    setFeedback({
+      type: 'success',
+      text: d.sent
+        ? `NFS-e nº ${inv.numero} enviada para ${email} com PDF e XML anexados.`
+        : `E-mail preparado para ${email} (configure RESEND_API_KEY ou SMTP para envio real).`,
+    });
   }
 
   async function handleWhatsapp(inv: DashboardInvoice) {
@@ -108,7 +130,10 @@ export function DashboardClient(props: {
     const d = await res.json();
     if (!res.ok) return;
     if (d.dispatched) {
-      setFeedback(`Link da NFS-e nº ${inv.numero} disparado automaticamente via WhatsApp.`);
+      setFeedback({
+        type: 'success',
+        text: `Link da NFS-e nº ${inv.numero} disparado automaticamente via WhatsApp.`,
+      });
     } else if (d.shareUrl) {
       window.open(d.shareUrl, '_blank', 'noopener,noreferrer');
     }
@@ -116,7 +141,7 @@ export function DashboardClient(props: {
 
   async function handleSendAccountant() {
     setSendingZip(true);
-    setFeedback('');
+    setFeedback(null);
     try {
       const res = await fetch('/api/invoices/export-month', {
         method: 'POST',
@@ -125,14 +150,15 @@ export function DashboardClient(props: {
       });
       const d = await res.json();
       if (!res.ok) {
-        setFeedback(d.error || 'Erro ao enviar pacote.');
+        setFeedback({ type: 'error', text: d.error || 'Erro ao enviar pacote.' });
         return;
       }
-      setFeedback(
-        d.sent
+      setFeedback({
+        type: 'success',
+        text: d.sent
           ? `Pacote com ${d.count} XMLs enviado para o contador.`
-          : `Pacote com ${d.count} XMLs preparado (configure e-mail transacional para disparo automático ou baixe o .zip ao lado).`
-      );
+          : `Pacote com ${d.count} XMLs preparado (configure e-mail transacional para disparo automático ou baixe o .zip ao lado).`,
+      });
     } finally {
       setSendingZip(false);
     }
@@ -141,22 +167,54 @@ export function DashboardClient(props: {
   async function handleConfirmCancel(e: React.FormEvent) {
     e.preventDefault();
     if (!cancelTarget) return;
+    const target = cancelTarget;
+    const motivoTrim = cancelMotivo.trim();
+    if (motivoTrim.length < 15) {
+      setCancelOverlay({
+        state: 'error',
+        numero: target.numero,
+        message: 'Informe uma justificativa com pelo menos 15 caracteres (exigência da Receita Federal).',
+      });
+      return;
+    }
+
+    setCancelTarget(null);
     setCancelling(true);
+    setCancelStep(0);
+    setCancelOverlay({ state: 'processing', numero: target.numero });
+    setFeedback(null);
+
     try {
-      const res = await fetch(`/api/invoices/${cancelTarget.id}/cancel`, {
+      const res = await fetch(`/api/invoices/${target.id}/cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ motivo: cancelMotivo }),
+        body: JSON.stringify({ motivo: motivoTrim, codigoMotivo: cancelCodigoMotivo }),
       });
-      const d = await res.json();
+      let d: { error?: string } = {};
+      try {
+        d = await res.json();
+      } catch {
+        d = { error: `Resposta inválida do servidor (HTTP ${res.status}).` };
+      }
       if (!res.ok) {
-        setFeedback(d.error || 'Erro ao cancelar nota.');
+        const msg = d.error || 'Erro ao cancelar nota fiscal.';
+        setFeedback({ type: 'error', text: msg });
+        setCancelOverlay({ state: 'error', numero: target.numero, message: msg });
         return;
       }
-      setFeedback(`NFS-e nº ${cancelTarget.numero} cancelada.`);
-      setCancelTarget(null);
       setCancelMotivo('');
+      setCancelCodigoMotivo('1');
+      setFeedback({ type: 'success', text: `NFS-e nº ${target.numero} cancelada com sucesso.` });
+      setCancelOverlay({
+        state: 'success',
+        numero: target.numero,
+        message: `A NFS-e nº ${target.numero} foi cancelada na Sefin Nacional e a cópia foi arquivada na pasta Canceladas.`,
+      });
       router.refresh();
+    } catch {
+      const msg = 'Falha de comunicação ao solicitar o cancelamento. Tente novamente.';
+      setFeedback({ type: 'error', text: msg });
+      setCancelOverlay({ state: 'error', numero: target.numero, message: msg });
     } finally {
       setCancelling(false);
     }
@@ -196,14 +254,18 @@ export function DashboardClient(props: {
 
       {feedback && (
         <div
-          role="status"
-          className="p-3.5 rounded-lg bg-[#ecf6f2] border border-[#bdded3] text-sm text-[#0f6e56] flex items-center justify-between gap-3"
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`p-3.5 rounded-lg border text-sm flex items-center justify-between gap-3 ${
+            feedback.type === 'error'
+              ? 'bg-[#fef3f2] border-[#f5ccc8] text-[#b42318]'
+              : 'bg-[#ecf6f2] border-[#bdded3] text-[#0f6e56]'
+          }`}
         >
-          <span>{feedback}</span>
+          <span>{feedback.text}</span>
           <button
             type="button"
-            onClick={() => setFeedback('')}
-            className="text-xs font-semibold underline cursor-pointer"
+            onClick={() => setFeedback(null)}
+            className="text-xs font-semibold underline cursor-pointer shrink-0"
           >
             Fechar
           </button>
@@ -427,11 +489,26 @@ export function DashboardClient(props: {
             <strong className="font-mono">{formatBRL(cancelTarget?.valorServicos)}</strong>?
           </p>
           <div>
-            <label htmlFor="cancel-motivo" className="field-label">Motivo do cancelamento *</label>
+            <label htmlFor="cancel-cod-motivo" className="field-label">Tipo do motivo *</label>
+            <select
+              id="cancel-cod-motivo"
+              value={cancelCodigoMotivo}
+              onChange={(e) => setCancelCodigoMotivo(e.target.value as '1' | '2' | '9')}
+              className="input-field"
+            >
+              <option value="1">1 — Erro na emissão</option>
+              <option value="2">2 — Serviço não prestado</option>
+              <option value="9">9 — Outros</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="cancel-motivo" className="field-label">Justificativa do cancelamento *</label>
+            <span className="field-hint">Mínimo de 15 caracteres (exigência da Receita Federal).</span>
             <textarea
               id="cancel-motivo"
               required
-              minLength={5}
+              minLength={15}
+              maxLength={255}
               value={cancelMotivo}
               onChange={(e) => setCancelMotivo(e.target.value)}
               placeholder="Ex: Emitida com valor incorreto / serviço substituído por nova nota."
@@ -456,6 +533,129 @@ export function DashboardClient(props: {
           </div>
         </form>
       </NativeDialog>
+
+      {/* Overlay bloqueante de acompanhamento e resultado do cancelamento */}
+      {cancelOverlay.state !== 'idle' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-overlay-title"
+          className="fixed inset-0 z-50 bg-[#14181f]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#e4e1d8] rounded-xl shadow-[0_24px_60px_rgba(20,24,31,0.22)] w-full max-w-md p-6 space-y-5">
+            {cancelOverlay.state === 'processing' && (
+              <>
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-[#fef3f2] border border-[#f5ccc8] flex items-center justify-center shrink-0">
+                    <Loader2 className="w-5 h-5 text-[#b42318] animate-spin" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 id="cancel-overlay-title" className="text-lg font-bold text-[#14181f]">
+                      Cancelando NFS-e #{cancelOverlay.numero}...
+                    </h2>
+                    <p className="text-xs text-[#6e7582]">
+                      Aguarde alguns segundos. Não feche esta página.
+                    </p>
+                  </div>
+                </div>
+                <ol className="space-y-2.5 text-sm">
+                  {[
+                    'Assinando evento de cancelamento (e101101) com Certificado A1',
+                    'Transmitindo cancelamento na Sefin Nacional',
+                    'Atualizando painel e arquivando cópia no Google Drive',
+                  ].map((label, idx) => {
+                    const done = cancelStep > idx;
+                    const active = cancelStep === idx;
+                    return (
+                      <li
+                        key={label}
+                        className={`flex items-center gap-2.5 p-2.5 rounded-lg border ${
+                          done
+                            ? 'bg-[#ecf6f2] border-[#bdded3] text-[#0f6e56]'
+                            : active
+                            ? 'bg-[#faf9f5] border-[#dcd7cb] text-[#14181f] font-medium'
+                            : 'bg-white border-[#eeebe3] text-[#8a909b]'
+                        }`}
+                      >
+                        {done ? (
+                          <Check className="w-4 h-4 shrink-0 text-[#0f6e56]" aria-hidden="true" />
+                        ) : active ? (
+                          <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#b42318]" aria-hidden="true" />
+                        ) : (
+                          <span className="w-2 h-2 mx-1 rounded-full bg-[#cfc9bc] shrink-0" aria-hidden="true" />
+                        )}
+                        <span className="text-xs sm:text-sm">{label}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
+            )}
+
+            {cancelOverlay.state === 'success' && (
+              <>
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-full bg-[#ecf6f2] border border-[#bdded3] flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-5 h-5 text-[#0f6e56]" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 id="cancel-overlay-title" className="text-lg font-bold text-[#14181f]">
+                      NFS-e #{cancelOverlay.numero} cancelada!
+                    </h2>
+                    <p className="text-xs text-[#6e7582]">
+                      Evento registrado com sucesso na Receita Federal.
+                    </p>
+                  </div>
+                </div>
+                <div
+                  role="status"
+                  className="p-3.5 rounded-lg bg-[#ecf6f2] border border-[#bdded3] text-xs sm:text-sm text-[#0f6e56] leading-relaxed"
+                >
+                  {cancelOverlay.message}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCancelOverlay({ state: 'idle' })}
+                  className="btn-primary w-full text-sm"
+                >
+                  Fechar
+                </button>
+              </>
+            )}
+
+            {cancelOverlay.state === 'error' && (
+              <>
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-full bg-[#fef3f2] border border-[#f5ccc8] flex items-center justify-center shrink-0">
+                    <AlertCircle className="w-5 h-5 text-[#b42318]" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 id="cancel-overlay-title" className="text-lg font-bold text-[#14181f]">
+                      Não foi possível cancelar a NFS-e
+                    </h2>
+                    <p className="text-xs text-[#6e7582]">
+                      Veja o motivo retornado abaixo:
+                    </p>
+                  </div>
+                </div>
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-lg bg-[#fef3f2] border border-[#f5ccc8] text-xs sm:text-sm text-[#b42318] break-words leading-relaxed max-h-56 overflow-y-auto"
+                >
+                  {cancelOverlay.message}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCancelOverlay({ state: 'idle' })}
+                  className="btn-primary w-full text-sm"
+                >
+                  Entendi, fechar
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

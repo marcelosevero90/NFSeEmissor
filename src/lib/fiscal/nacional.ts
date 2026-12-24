@@ -17,6 +17,13 @@ function onlyDigits(v: string | null | undefined): string {
 }
 
 /**
+ * Normaliza chave de acesso preservando caracteres alfanuméricos (NT 009 / v1.02).
+ */
+function cleanChaveAcesso(v: string | null | undefined): string {
+  return (v ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+}
+
+/**
  * Formata data/hora no fuso de Brasília (-03:00) conforme exigido pela Sefin Nacional.
  */
 function formatDhEmiBrt(date: Date): string {
@@ -239,14 +246,17 @@ interface MtlsResponse {
   body: Buffer;
 }
 
-function mtlsRequest(input: {
-  url: string;
-  method: 'GET' | 'POST';
-  cert: ParsedPfx;
-  bodyJson?: unknown;
-  accept?: string;
-  timeoutMs?: number;
-}): Promise<MtlsResponse> {
+function mtlsRequest(
+  input: {
+    url: string;
+    method: 'GET' | 'POST';
+    cert: ParsedPfx;
+    bodyJson?: unknown;
+    accept?: string;
+    timeoutMs?: number;
+  },
+  redirectsLeft = 2
+): Promise<MtlsResponse> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(input.url);
     const bodyBuf = input.bodyJson ? Buffer.from(JSON.stringify(input.bodyJson), 'utf8') : undefined;
@@ -275,8 +285,20 @@ function mtlsRequest(input: {
         const chunks: Buffer[] = [];
         res.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
         res.on('end', () => {
+          const status = res.statusCode ?? 0;
+          const locHeader = res.headers.location;
+          const loc = Array.isArray(locHeader) ? locHeader[0] : locHeader;
+          if ((status === 307 || status === 308) && redirectsLeft > 0) {
+            const bodyText = Buffer.concat(chunks).toString('utf8');
+            const hrefMatch = bodyText.match(/HREF="([^"]+)"/i);
+            const nextUrl = loc || hrefMatch?.[1] || input.url;
+            mtlsRequest({ ...input, url: new URL(nextUrl, input.url).toString() }, redirectsLeft - 1)
+              .then(resolve)
+              .catch(reject);
+            return;
+          }
           resolve({
-            statusCode: res.statusCode ?? 0,
+            statusCode: status,
             headers: res.headers,
             body: Buffer.concat(chunks),
           });
@@ -445,16 +467,24 @@ export async function cancelarNfseNacional(input: {
   chaveAcesso: string;
   cnpjAutor: string;
   motivo: string;
+  codigoMotivo?: '1' | '2' | '9';
   ambiente: 'homologacao' | 'producao';
   certCreds: { pfxBase64: string; senha: string };
 }): Promise<{ ok: boolean; rawResponse: string }> {
   const cert = parsePfxCertificate(input.certCreds.pfxBase64, input.certCreds.senha);
   const tpAmb = input.ambiente === 'producao' ? '1' : '2';
-  const chNFSe = onlyDigits(input.chaveAcesso);
+  const chNFSe = cleanChaveAcesso(input.chaveAcesso);
   const cnpj = onlyDigits(input.cnpjAutor).padStart(14, '0');
   const idPre = `PRE${chNFSe}101101`;
   const dhEvento = formatDhEmiBrt(new Date());
-  const xMotivo = input.motivo.trim().slice(0, 255).padEnd(15, '.');
+  const codigoMotivo =
+    input.codigoMotivo === '2' || input.codigoMotivo === '9' ? input.codigoMotivo : '1';
+  const rawMotivo = input.motivo.trim();
+  const xMotivo = (
+    rawMotivo.length >= 15
+      ? rawMotivo
+      : `${rawMotivo} - Cancelamento solicitado pelo emitente.`
+  ).slice(0, 255);
 
   const url = `${getSefinBaseUrl(input.ambiente)}/nfse/${chNFSe}/eventos`;
 
@@ -469,7 +499,7 @@ export async function cancelarNfseNacional(input: {
     <chNFSe>${chNFSe}</chNFSe>
     <e101101>
       <xDesc>Cancelamento de NFS-e</xDesc>
-      <cMotivo>1</cMotivo>
+      <cMotivo>${codigoMotivo}</cMotivo>
       <xMotivo>${xmlEsc(xMotivo)}</xMotivo>
     </e101101>
   </infPedReg>
@@ -503,8 +533,11 @@ export async function cancelarNfseNacional(input: {
 
   const { res, text } = cancelAttempt;
   if (res.statusCode < 200 || res.statusCode >= 300) {
+    const detail =
+      extractSefinErrors(text).trim() ||
+      `Resposta vazia da Sefin Nacional — verifique a chave de acesso (${chNFSe.length} caracteres).`;
     throw new Error(
-      `Falha ao cancelar na Sefin Nacional (HTTP ${res.statusCode}): ${extractSefinErrors(text)}`
+      `Falha ao cancelar na Sefin Nacional (HTTP ${res.statusCode}): ${detail}`
     );
   }
   return { ok: true, rawResponse: text };
@@ -516,7 +549,7 @@ export async function baixarDanfsePdfNacional(input: {
   certCreds: { pfxBase64: string; senha: string };
 }): Promise<Buffer> {
   const cert = parsePfxCertificate(input.certCreds.pfxBase64, input.certCreds.senha);
-  const url = `${getAdnBaseUrl(input.ambiente)}/danfse/${onlyDigits(input.chaveAcesso)}`;
+  const url = `${getAdnBaseUrl(input.ambiente)}/danfse/${cleanChaveAcesso(input.chaveAcesso)}`;
   const res = await mtlsRequest({
     url,
     method: 'GET',
