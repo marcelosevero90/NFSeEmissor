@@ -4,6 +4,7 @@ import { getDriveStatus } from '@/lib/storage/drive';
 import { isMercadoPagoConfigured } from '@/lib/billing/mercadopago';
 import { getEmailProvider } from '@/lib/notifications/email';
 import { getWhatsappProvider } from '@/lib/notifications/whatsapp';
+import { getActiveFiscalProvider } from '@/lib/fiscal/provider';
 import { sql } from 'drizzle-orm';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,7 @@ export async function GET() {
   const mercadopagoConfigured = isMercadoPagoConfigured();
   const emailProvider = getEmailProvider();
   const whatsappProvider = getWhatsappProvider();
+  const fiscalProvider = getActiveFiscalProvider();
 
   try {
     const db = await getDb();
@@ -30,6 +32,7 @@ export async function GET() {
       mercadopagoConfigured,
       emailProvider,
       whatsappProvider,
+      fiscalProvider,
       envDetected: {
         DATABASE_URL: Boolean(process.env.DATABASE_URL?.trim()),
         POSTGRES_URL: Boolean(process.env.POSTGRES_URL?.trim()),

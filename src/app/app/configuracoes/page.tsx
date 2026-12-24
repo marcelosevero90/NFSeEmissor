@@ -34,6 +34,7 @@ export default async function ConfiguracoesPage() {
           nomeFantasia: ctx.activeCompany.nomeFantasia ?? '',
           inscricaoMunicipal: ctx.activeCompany.inscricaoMunicipal ?? '',
           cnaePrincipal: ctx.activeCompany.cnaePrincipal ?? '',
+          codIbge: ctx.activeCompany.codIbge ?? '',
           regimeTributario: ctx.activeCompany.regimeTributario,
           serieRps: ctx.activeCompany.serieRps,
           proximoNumeroRps: ctx.activeCompany.proximoNumeroRps,
@@ -42,6 +43,9 @@ export default async function ConfiguracoesPage() {
           contadorEmail: ctx.activeCompany.contadorEmail ?? '',
           whatsappPadrao: ctx.activeCompany.whatsappPadrao ?? '',
           certificadoNome: ctx.activeCompany.certificadoNome,
+          certificadoValidade: ctx.activeCompany.certificadoValidade
+            ? ctx.activeCompany.certificadoValidade.toISOString()
+            : null,
           temCertificado: Boolean(ctx.activeCompany.certificadoPfxEnc),
           lgpdAceitoEm: ctx.activeCompany.lgpdAceitoEm
             ? ctx.activeCompany.lgpdAceitoEm.toISOString()

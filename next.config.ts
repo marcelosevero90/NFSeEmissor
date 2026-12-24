@@ -1,7 +1,14 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['@electric-sql/pglite', 'pg', 'nodemailer'],
+  serverExternalPackages: [
+    '@electric-sql/pglite',
+    'pg',
+    'nodemailer',
+    'node-forge',
+    'xml-crypto',
+    '@xmldom/xmldom',
+  ],
   poweredByHeader: false,
   images: {
     unoptimized: true,

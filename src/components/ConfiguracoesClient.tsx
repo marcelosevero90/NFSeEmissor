@@ -12,6 +12,7 @@ export function ConfiguracoesClient(props: {
     nomeFantasia: string;
     inscricaoMunicipal: string;
     cnaePrincipal: string;
+    codIbge: string;
     regimeTributario: string;
     serieRps: string;
     proximoNumeroRps: number;
@@ -20,6 +21,7 @@ export function ConfiguracoesClient(props: {
     contadorEmail: string;
     whatsappPadrao: string;
     certificadoNome: string | null;
+    certificadoValidade: string | null;
     temCertificado: boolean;
     lgpdAceitoEm: string | null;
   };
@@ -36,7 +38,31 @@ export function ConfiguracoesClient(props: {
   const [certPassword, setCertPassword] = useState('');
   const [certFile, setCertFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  const [testingCert, setTestingCert] = useState(false);
+  const [certTestResult, setCertTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [feedback, setFeedback] = useState('');
+
+  async function handleTestNacional() {
+    setTestingCert(true);
+    setCertTestResult(null);
+    try {
+      const res = await fetch('/api/fiscal/test-connection', { method: 'POST' });
+      const d = await res.json();
+      if (!res.ok || !d.ok) {
+        setCertTestResult({
+          ok: false,
+          text: d.error || `Falha na conexão (HTTP ${d.httpStatus ?? res.status}). ${d.convenioResumo ?? ''}`,
+        });
+        return;
+      }
+      setCertTestResult({
+        ok: true,
+        text: `Conexão mTLS OK no ambiente ${d.ambiente}! Certificado: ${d.subjectCn} (válido até ${formatDateTimeBR(d.validUntil)}). IBGE ${d.codIbge} — HTTP ${d.httpStatus}.`,
+      });
+    } finally {
+      setTestingCert(false);
+    }
+  }
 
   async function fileToBase64(file: File): Promise<string> {
     const buf = await file.arrayBuffer();
@@ -56,6 +82,7 @@ export function ConfiguracoesClient(props: {
         nomeFantasia: form.nomeFantasia,
         inscricaoMunicipal: form.inscricaoMunicipal,
         cnaePrincipal: form.cnaePrincipal,
+        codIbge: form.codIbge,
         regimeTributario: form.regimeTributario,
         serieRps: form.serieRps,
         proximoNumeroRps: Number(form.proximoNumeroRps),
@@ -75,9 +102,17 @@ export function ConfiguracoesClient(props: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      const data = await res.json();
       if (!res.ok) {
-        setFeedback('Erro ao salvar configurações.');
+        setFeedback(data.error || 'Erro ao salvar configurações.');
         return;
+      }
+      if (data.certificate) {
+        setForm((p) => ({
+          ...p,
+          temCertificado: true,
+          certificadoValidade: data.certificate.validUntil,
+        }));
       }
       setFeedback('Configurações salvas com segurança.');
       setCertFile(null);
@@ -107,7 +142,7 @@ export function ConfiguracoesClient(props: {
             ['Google Drive (XMLs)', props.integrations.drive ? `Conectado (${props.integrations.driveMode === 'oauth2' ? 'OAuth2' : 'SA'})` : 'Fallback local', props.integrations.drive],
             ['E-mail transacional', props.integrations.email === 'dev_log' ? 'Modo dev (log)' : props.integrations.email.toUpperCase(), props.integrations.email !== 'dev_log'],
             ['WhatsApp', props.integrations.whatsapp === 'link' ? 'Link wa.me (grátis)' : props.integrations.whatsapp.toUpperCase(), true],
-            ['Motor fiscal', props.integrations.fiscal === 'simulation' ? 'Simulação' : props.integrations.fiscal.toUpperCase(), props.integrations.fiscal !== 'simulation'],
+            ['Motor fiscal', props.integrations.fiscal === 'simulation' ? 'Simulação' : props.integrations.fiscal === 'nacional' ? 'Padrão Nacional (R$ 0)' : props.integrations.fiscal.toUpperCase(), props.integrations.fiscal !== 'simulation'],
           ].map(([label, val, ok]) => (
             <div key={label as string} className="p-3 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
               <p className="text-[#6e7582] font-medium">{label as string}</p>
@@ -138,17 +173,21 @@ export function ConfiguracoesClient(props: {
               <input id="cfg-fant" value={form.nomeFantasia} onChange={(e) => setForm((p) => ({ ...p, nomeFantasia: e.target.value }))} className="input-field" />
             </div>
           </div>
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label htmlFor="cfg-im" className="field-label">Inscrição municipal</label>
               <input id="cfg-im" value={form.inscricaoMunicipal} onChange={(e) => setForm((p) => ({ ...p, inscricaoMunicipal: e.target.value }))} className="input-field font-mono" />
             </div>
             <div>
-              <label htmlFor="cfg-serie" className="field-label">Série RPS</label>
+              <label htmlFor="cfg-ibge" className="field-label">Código IBGE (7 dígitos)</label>
+              <input id="cfg-ibge" inputMode="numeric" maxLength={7} value={form.codIbge} onChange={(e) => setForm((p) => ({ ...p, codIbge: e.target.value.replace(/\D/g, '') }))} placeholder="4211009 (Mondaí/SC)" className="input-field font-mono tabular" />
+            </div>
+            <div>
+              <label htmlFor="cfg-serie" className="field-label">Série DPS / RPS</label>
               <input id="cfg-serie" value={form.serieRps} onChange={(e) => setForm((p) => ({ ...p, serieRps: e.target.value }))} className="input-field font-mono" />
             </div>
             <div>
-              <label htmlFor="cfg-prox" className="field-label">Próximo nº RPS</label>
+              <label htmlFor="cfg-prox" className="field-label">Próximo nº DPS / RPS</label>
               <input id="cfg-prox" type="number" min="1" value={form.proximoNumeroRps} onChange={(e) => setForm((p) => ({ ...p, proximoNumeroRps: Number(e.target.value) }))} className="input-field font-mono tabular" />
             </div>
           </div>
@@ -186,6 +225,9 @@ export function ConfiguracoesClient(props: {
             {form.temCertificado && (
               <span className="block mt-1 text-[#0f6e56] font-semibold">
                 Certificado atual cadastrado: {form.certificadoNome || 'certificado-a1.pfx'}
+                {form.certificadoValidade
+                  ? ` • Válido até ${formatDateTimeBR(form.certificadoValidade)}`
+                  : ''}
               </span>
             )}
           </p>
@@ -212,6 +254,33 @@ export function ConfiguracoesClient(props: {
               />
             </div>
           </div>
+          {form.temCertificado && (
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                disabled={testingCert}
+                onClick={handleTestNacional}
+                className="btn-secondary text-sm"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#0f6e56]" aria-hidden="true" />
+                {testingCert
+                  ? 'Testando conexão mTLS no Gov.br...'
+                  : 'Testar Certificado A1 no Padrão Nacional'}
+              </button>
+              {certTestResult && (
+                <div
+                  role={certTestResult.ok ? 'status' : 'alert'}
+                  className={`p-3 rounded-lg text-xs border ${
+                    certTestResult.ok
+                      ? 'bg-[#ecf6f2] border-[#bdded3] text-[#0f6e56]'
+                      : 'bg-[#fef3f2] border-[#f5ccc8] text-[#b42318]'
+                  }`}
+                >
+                  {certTestResult.text}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         <button type="submit" disabled={saving} className="btn-primary">

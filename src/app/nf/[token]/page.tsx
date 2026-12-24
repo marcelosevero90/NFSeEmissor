@@ -54,6 +54,17 @@ export default async function PublicInvoicePage({
           </span>
           <div className="flex flex-wrap gap-2">
             <PrintButton />
+            {inv.provedorFiscal === 'nacional' && (
+              <a
+                href={`/api/invoices/${inv.id}/danfse?token=${encodeURIComponent(inv.publicToken)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary min-h-[40px] text-sm"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                PDF Oficial (Gov.br)
+              </a>
+            )}
             <a
               href={`/api/invoices/${inv.id}/xml?token=${encodeURIComponent(inv.publicToken)}`}
               className="btn-secondary min-h-[40px] text-sm"

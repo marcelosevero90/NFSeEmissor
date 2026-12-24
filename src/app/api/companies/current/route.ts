@@ -5,6 +5,7 @@ import { companies } from '@/db/schema';
 import { getAuthContext, logAudit } from '@/lib/auth';
 import { encryptSecret } from '@/lib/crypto';
 import { onlyDigits } from '@/lib/validators';
+import { parsePfxCertificate } from '@/lib/fiscal/cert';
 
 export async function GET() {
   const ctx = await getAuthContext();
@@ -64,19 +65,36 @@ export async function PATCH(req: Request) {
       updates.aliquotaIssPadrao = Math.max(0, Math.min(5, Number(body.aliquotaIssPadrao) || 0));
     }
 
-    // Upload de certificado digital A1 (.pfx) criptografado com AES-256-GCM
+    // Upload de certificado digital A1 (.pfx) validado e criptografado com AES-256-GCM
+    let certInfo: { subjectCn: string; validUntil: string; isExpired: boolean } | null = null;
     if (body.certificadoPfxBase64 && typeof body.certificadoPfxBase64 === 'string') {
+      const certPass = typeof body.certificadoSenha === 'string' ? body.certificadoSenha : '';
+      let parsedCert;
+      try {
+        parsedCert = parsePfxCertificate(body.certificadoPfxBase64, certPass);
+      } catch (certErr) {
+        return NextResponse.json(
+          { error: certErr instanceof Error ? certErr.message : 'Certificado A1 inválido.' },
+          { status: 400 }
+        );
+      }
+      if (parsedCert.isExpired) {
+        return NextResponse.json(
+          {
+            error: `Este certificado venceu em ${parsedCert.validUntil.toLocaleDateString('pt-BR')}. Envie um certificado A1 válido.`,
+          },
+          { status: 400 }
+        );
+      }
       updates.certificadoPfxEnc = encryptSecret(body.certificadoPfxBase64);
       updates.certificadoNome = String(body.certificadoNome ?? 'certificado-a1.pfx');
-      if (body.certificadoSenha && typeof body.certificadoSenha === 'string') {
-        updates.certificadoSenhaEnc = encryptSecret(body.certificadoSenha);
-      }
-      if (body.certificadoValidade && typeof body.certificadoValidade === 'string') {
-        const parsedDate = new Date(body.certificadoValidade);
-        if (!Number.isNaN(parsedDate.getTime())) {
-          updates.certificadoValidade = parsedDate;
-        }
-      }
+      updates.certificadoSenhaEnc = encryptSecret(certPass);
+      updates.certificadoValidade = parsedCert.validUntil;
+      certInfo = {
+        subjectCn: parsedCert.subjectCn,
+        validUntil: parsedCert.validUntil.toISOString(),
+        isExpired: parsedCert.isExpired,
+      };
     }
 
     await db.update(companies).set(updates).where(eq(companies.id, ctx.activeCompany.id));
@@ -90,7 +108,7 @@ export async function PATCH(req: Request) {
       metadata: { fields: Object.keys(updates).filter((k) => !k.includes('Enc')) },
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, certificate: certInfo });
   } catch (err) {
     console.error('Erro em PATCH /api/companies/current:', err);
     return NextResponse.json({ error: 'Erro ao atualizar configurações da empresa.' }, { status: 500 });

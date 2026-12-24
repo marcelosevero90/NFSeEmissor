@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 import { buildNfseXml, type NfseXmlData } from './xml-builder';
+import { emitirNfseNacional, cancelarNfseNacional } from './nacional';
 
-export type FiscalProviderName = 'simulation' | 'focusnfe' | 'notaas';
+export type FiscalProviderName = 'simulation' | 'nacional' | 'focusnfe' | 'notaas';
+
+export interface CertCreds {
+  pfxBase64: string;
+  senha: string;
+}
 
 export interface EmitResult {
   provider: FiscalProviderName;
@@ -13,6 +19,7 @@ export interface EmitResult {
 
 export function getActiveFiscalProvider(): FiscalProviderName {
   const env = (process.env.FISCAL_PROVIDER || 'simulation').toLowerCase();
+  if (env === 'nacional') return 'nacional';
   if (env === 'focusnfe' && process.env.FOCUS_NFE_TOKEN) return 'focusnfe';
   if (env === 'notaas' && process.env.NOTAAS_API_KEY) return 'notaas';
   return 'simulation';
@@ -29,15 +36,28 @@ function generateCodigoVerificacao(): string {
   return crypto.randomBytes(4).toString('hex').toUpperCase();
 }
 
-export async function emitirNfse(payload: Omit<NfseXmlData, 'chaveAcesso' | 'codigoVerificacao'>): Promise<EmitResult> {
+export async function emitirNfse(
+  payload: Omit<NfseXmlData, 'chaveAcesso' | 'codigoVerificacao'>,
+  certCreds?: CertCreds | null
+): Promise<EmitResult> {
   const provider = getActiveFiscalProvider();
+
+  if (provider === 'nacional') {
+    if (!certCreds?.pfxBase64) {
+      throw new Error(
+        'Para emitir direto no Padrão Nacional, envie seu Certificado Digital A1 (.pfx) e a senha em Ajustes.'
+      );
+    }
+    const nac = await emitirNfseNacional(payload, certCreds);
+    return { provider: 'nacional', ...nac };
+  }
 
   if (provider === 'focusnfe' && process.env.FOCUS_NFE_TOKEN) {
     const baseUrl =
       process.env.FOCUS_NFE_ENV === 'producao'
         ? 'https://api.focusnfe.com.br'
         : 'https://homologacao.focusnfe.com.br';
-    const ref = `nc-${payload.prestador.cnpj}-${payload.numero}`;
+    const ref = `sn-${payload.prestador.cnpj}-${payload.numero}`;
     const authHeader = `Basic ${Buffer.from(`${process.env.FOCUS_NFE_TOKEN}:`).toString('base64')}`;
 
     const res = await fetch(`${baseUrl}/v2/nfse?ref=${encodeURIComponent(ref)}`, {
@@ -160,11 +180,27 @@ export async function emitirNfse(payload: Omit<NfseXmlData, 'chaveAcesso' | 'cod
 export async function cancelarNfse(input: {
   chaveAcesso: string;
   motivo: string;
+  cnpjAutor?: string;
+  ambiente?: 'homologacao' | 'producao';
+  provedorOrigem?: string;
+  certCreds?: CertCreds | null;
 }): Promise<{ ok: boolean; provider: FiscalProviderName }> {
-  const provider = getActiveFiscalProvider();
-  // Em produção com Focus NFe / Notaas, a chamada DELETE/POST de cancelamento será disparada aqui.
-  if (provider === 'simulation') {
-    return { ok: true, provider };
+  const provider =
+    input.provedorOrigem === 'nacional' ? 'nacional' : getActiveFiscalProvider();
+
+  if (provider === 'nacional') {
+    if (!input.certCreds?.pfxBase64 || !input.cnpjAutor) {
+      throw new Error('Certificado Digital A1 necessário para cancelar no Padrão Nacional.');
+    }
+    await cancelarNfseNacional({
+      chaveAcesso: input.chaveAcesso,
+      cnpjAutor: input.cnpjAutor,
+      motivo: input.motivo,
+      ambiente: input.ambiente === 'producao' ? 'producao' : 'homologacao',
+      certCreds: input.certCreds,
+    });
+    return { ok: true, provider: 'nacional' };
   }
+
   return { ok: true, provider };
 }

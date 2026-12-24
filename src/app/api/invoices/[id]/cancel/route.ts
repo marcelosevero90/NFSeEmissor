@@ -4,6 +4,7 @@ import { getDb } from '@/db';
 import { invoices } from '@/db/schema';
 import { getAuthContext, logAudit } from '@/lib/auth';
 import { cancelarNfse } from '@/lib/fiscal/provider';
+import { decryptSecret } from '@/lib/crypto';
 import { saveXmlToStorage, buildSearchableXmlFileName } from '@/lib/storage/drive';
 
 export async function POST(
@@ -36,7 +37,29 @@ export async function POST(
     return NextResponse.json({ error: 'Esta nota já está cancelada.' }, { status: 400 });
   }
 
-  await cancelarNfse({ chaveAcesso: inv.chaveAcesso, motivo: motivo.trim() });
+  const certCreds =
+    ctx.activeCompany.certificadoPfxEnc && ctx.activeCompany.certificadoSenhaEnc
+      ? {
+          pfxBase64: decryptSecret(ctx.activeCompany.certificadoPfxEnc),
+          senha: decryptSecret(ctx.activeCompany.certificadoSenhaEnc),
+        }
+      : null;
+
+  try {
+    await cancelarNfse({
+      chaveAcesso: inv.chaveAcesso,
+      motivo: motivo.trim(),
+      cnpjAutor: ctx.activeCompany.cnpj,
+      ambiente: inv.ambiente === 'producao' ? 'producao' : 'homologacao',
+      provedorOrigem: inv.provedorFiscal,
+      certCreds,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Erro ao cancelar na SEFIN Nacional.' },
+      { status: 502 }
+    );
+  }
 
   const cancelDate = new Date();
   await db

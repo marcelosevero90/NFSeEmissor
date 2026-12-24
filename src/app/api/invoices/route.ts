@@ -3,7 +3,7 @@ import { eq, and, desc } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { invoices, customers, companies } from '@/db/schema';
 import { getAuthContext, logAudit } from '@/lib/auth';
-import { newId, randomToken } from '@/lib/crypto';
+import { newId, randomToken, decryptSecret } from '@/lib/crypto';
 import { emitInvoiceSchema, currentCompetencia, formatBRL } from '@/lib/validators';
 import { emitirNfse } from '@/lib/fiscal/provider';
 import { saveXmlToStorage, buildSearchableXmlFileName } from '@/lib/storage/drive';
@@ -156,56 +156,67 @@ export async function POST(req: Request) {
     const ambiente =
       ctx.activeCompany.ambienteFiscal === 'producao' ? 'producao' : 'homologacao';
 
-    const fiscalRes = await emitirNfse({
-      numero: numeroNota,
-      serie: ctx.activeCompany.serieRps || '1',
-      ambiente,
-      emitidoEmIso: emitidoEm.toISOString(),
-      competencia,
-      prestador: {
-        cnpj: ctx.activeCompany.cnpj,
-        razaoSocial: ctx.activeCompany.razaoSocial,
-        nomeFantasia: ctx.activeCompany.nomeFantasia,
-        inscricaoMunicipal: ctx.activeCompany.inscricaoMunicipal,
-        regimeTributario: ctx.activeCompany.regimeTributario,
-        cidade: ctx.activeCompany.cidade,
-        uf: ctx.activeCompany.uf,
-        codIbge: ctx.activeCompany.codIbge,
-        cep: ctx.activeCompany.cep,
-        logradouro: ctx.activeCompany.logradouro,
-        numero: ctx.activeCompany.numero,
-        bairro: ctx.activeCompany.bairro,
+    const certCreds =
+      ctx.activeCompany.certificadoPfxEnc && ctx.activeCompany.certificadoSenhaEnc
+        ? {
+            pfxBase64: decryptSecret(ctx.activeCompany.certificadoPfxEnc),
+            senha: decryptSecret(ctx.activeCompany.certificadoSenhaEnc),
+          }
+        : null;
+
+    const fiscalRes = await emitirNfse(
+      {
+        numero: numeroNota,
+        serie: ctx.activeCompany.serieRps || '1',
+        ambiente,
+        emitidoEmIso: emitidoEm.toISOString(),
+        competencia,
+        prestador: {
+          cnpj: ctx.activeCompany.cnpj,
+          razaoSocial: ctx.activeCompany.razaoSocial,
+          nomeFantasia: ctx.activeCompany.nomeFantasia,
+          inscricaoMunicipal: ctx.activeCompany.inscricaoMunicipal,
+          regimeTributario: ctx.activeCompany.regimeTributario,
+          cidade: ctx.activeCompany.cidade,
+          uf: ctx.activeCompany.uf,
+          codIbge: ctx.activeCompany.codIbge,
+          cep: ctx.activeCompany.cep,
+          logradouro: ctx.activeCompany.logradouro,
+          numero: ctx.activeCompany.numero,
+          bairro: ctx.activeCompany.bairro,
+        },
+        tomador: {
+          tipoPessoa: customer.tipoPessoa,
+          documento: customer.documento,
+          nome: customer.nome,
+          email: customer.email,
+          telefone: customer.telefoneWhatsapp,
+          cidade: customer.cidade,
+          uf: customer.uf,
+          codIbge: customer.codIbge,
+          cep: customer.cep,
+          logradouro: customer.logradouro,
+          numero: customer.numero,
+          bairro: customer.bairro,
+        },
+        servico: {
+          codigoLc116: d.codigoLc116,
+          codigoNbs: d.codigoNbs,
+          discriminacao: d.discriminacao,
+          valorServicos: d.valorServicos,
+          aliquotaIss: d.aliquotaIss,
+          valorIss,
+          issRetido: d.issRetido,
+          valorIr,
+          valorPis,
+          valorCofins,
+          valorCsll,
+          valorInss,
+          valorLiquido,
+        },
       },
-      tomador: {
-        tipoPessoa: customer.tipoPessoa,
-        documento: customer.documento,
-        nome: customer.nome,
-        email: customer.email,
-        telefone: customer.telefoneWhatsapp,
-        cidade: customer.cidade,
-        uf: customer.uf,
-        codIbge: customer.codIbge,
-        cep: customer.cep,
-        logradouro: customer.logradouro,
-        numero: customer.numero,
-        bairro: customer.bairro,
-      },
-      servico: {
-        codigoLc116: d.codigoLc116,
-        codigoNbs: d.codigoNbs,
-        discriminacao: d.discriminacao,
-        valorServicos: d.valorServicos,
-        aliquotaIss: d.aliquotaIss,
-        valorIss,
-        issRetido: d.issRetido,
-        valorIr,
-        valorPis,
-        valorCofins,
-        valorCsll,
-        valorInss,
-        valorLiquido,
-      },
-    });
+      certCreds
+    );
 
     const xmlFileName = buildSearchableXmlFileName({
       numero: fiscalRes.numero,
