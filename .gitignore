@@ -6,7 +6,7 @@ out
 .env*.local
 .local-pgdata
 .local-pgdata-bak
-storage
+/storage/
 anotações-chave-api-gemini-servidores.txt
 anotações-*.txt
 *.log
