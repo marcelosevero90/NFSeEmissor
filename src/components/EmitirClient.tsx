@@ -132,6 +132,7 @@ export function EmitirClient(props: {
   const [emitStep, setEmitStep] = useState(0);
   const [error, setError] = useState('');
   const [emitted, setEmitted] = useState<EmittedSummary | null>(null);
+  const [emailResendMsg, setEmailResendMsg] = useState('');
 
   useEffect(() => {
     if (emitModalState !== 'processing') return;
@@ -333,6 +334,7 @@ export function EmitirClient(props: {
         return;
       }
       setEmitModalState('idle');
+      setEmailResendMsg('');
       setEmitted(d.invoice);
       router.refresh();
     } catch {
@@ -604,6 +606,11 @@ export function EmitirClient(props: {
               Preparar/enviar link por WhatsApp
             </label>
           </div>
+          {enviarEmail && (
+            <p className="p-3 rounded-lg bg-[#fef6e7] border border-[#f3d9a8] text-xs text-[#7a4700] leading-relaxed">
+              <strong>Dica:</strong> o e-mail pode cair na caixa de <strong>Spam / Lixo Eletrônico</strong> do destinatário — avise seu cliente para verificar lá caso não encontre na caixa de entrada.
+            </p>
+          )}
         </section>
 
         <button
@@ -888,6 +895,16 @@ export function EmitirClient(props: {
               </div>
             </div>
 
+            {(emitted.emailDispatched || emailResendMsg) && (
+              <div
+                role="status"
+                className="p-3 rounded-lg bg-[#fef6e7] border border-[#f3d9a8] text-xs text-[#7a4700] leading-relaxed"
+              >
+                {emailResendMsg ||
+                  'E-mail enviado com PDF e XML anexados. Avise seu cliente para conferir também a pasta de Spam/Lixo Eletrônico caso não apareça na caixa de entrada.'}
+              </div>
+            )}
+
             <div className="grid sm:grid-cols-2 gap-2.5">
               <a
                 href={emitted.whatsappShareUrl}
@@ -918,12 +935,19 @@ export function EmitirClient(props: {
                 type="button"
                 onClick={async () => {
                   const res = await fetch(`/api/invoices/${emitted.id}/send-email`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-                  if (res.ok) alert('E-mail processado!');
+                  if (res.ok) {
+                    setEmailResendMsg(
+                      'E-mail enviado com PDF e XML anexados. Avise seu cliente para conferir também a pasta de Spam/Lixo Eletrônico caso não apareça na caixa de entrada.'
+                    );
+                  } else {
+                    const errData = await res.json().catch(() => ({}));
+                    setEmailResendMsg(errData.error || 'Não foi possível enviar o e-mail agora.');
+                  }
                 }}
                 className="btn-secondary w-full text-sm"
               >
                 <Mail className="w-4 h-4" aria-hidden="true" />
-                {emitted.emailDispatched ? 'Reenviar e-mail' : 'Enviar por e-mail'}
+                {emitted.emailDispatched || emailResendMsg ? 'Reenviar e-mail' : 'Enviar por e-mail'}
               </button>
             </div>
 

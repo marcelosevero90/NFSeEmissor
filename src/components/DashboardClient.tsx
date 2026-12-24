@@ -117,7 +117,7 @@ export function DashboardClient(props: {
     setFeedback({
       type: 'success',
       text: d.sent
-        ? `NFS-e nº ${inv.numero} enviada para ${email} com PDF e XML anexados.`
+        ? `NFS-e nº ${inv.numero} enviada para ${email} com PDF e XML anexados. Avise seu cliente para conferir também a caixa de Spam/Lixo Eletrônico caso não localize na caixa de entrada.`
         : `E-mail preparado para ${email} (configure RESEND_API_KEY ou SMTP para envio real).`,
     });
   }
@@ -157,7 +157,7 @@ export function DashboardClient(props: {
       setFeedback({
         type: 'success',
         text: d.sent
-          ? `Pacote com ${d.count} XMLs enviado para o contador.`
+          ? `Pacote com ${d.count} XMLs enviado para o contador. Caso não apareça na caixa de entrada, oriente a verificar a pasta de Spam/Lixo Eletrônico.`
           : `Pacote com ${d.count} XMLs preparado (configure e-mail transacional para disparo automático ou baixe o .zip ao lado).`,
       });
     } finally {
