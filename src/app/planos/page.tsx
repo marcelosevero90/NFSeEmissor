@@ -23,6 +23,7 @@ export default function PlanosPage() {
   const [mpConfigured, setMpConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState<string | null>(null);
+  const [billingMode, setBillingMode] = useState<'checkout_pro' | 'recurring'>('checkout_pro');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -65,7 +66,7 @@ export default function PlanosPage() {
       const res = await fetch('/api/billing/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId }),
+        body: JSON.stringify({ planId, billingMode }),
       });
       const data = await res.json();
       if (res.status === 401) {
@@ -149,6 +150,34 @@ export default function PlanosPage() {
             {error}
           </div>
         )}
+
+        <div className="mb-6 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#6e7582] mr-1">
+            Forma de pagamento:
+          </span>
+          <button
+            type="button"
+            onClick={() => setBillingMode('checkout_pro')}
+            className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer ${
+              billingMode === 'checkout_pro'
+                ? 'bg-[#0f6e56] text-white border-[#0f6e56]'
+                : 'bg-white text-[#525866] border-[#d5d0c5] hover:bg-[#f1efe8]'
+            }`}
+          >
+            Pix, Cartão ou Boleto (mensal)
+          </button>
+          <button
+            type="button"
+            onClick={() => setBillingMode('recurring')}
+            className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer ${
+              billingMode === 'recurring'
+                ? 'bg-[#0f6e56] text-white border-[#0f6e56]'
+                : 'bg-white text-[#525866] border-[#d5d0c5] hover:bg-[#f1efe8]'
+            }`}
+          >
+            Cartão recorrente automático
+          </button>
+        </div>
 
         {loading ? (
           <p className="text-sm text-[#525866]">Carregando planos...</p>

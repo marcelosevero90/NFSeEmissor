@@ -4,20 +4,30 @@ import { getDb } from '@/db';
 import { plans, subscriptions, payments } from '@/db/schema';
 import { getAuthContext, logAudit } from '@/lib/auth';
 import { newId } from '@/lib/crypto';
-import { createMercadoPagoSubscription } from '@/lib/billing/mercadopago';
+import {
+  createMercadoPagoCheckoutPreference,
+  createMercadoPagoSubscription,
+} from '@/lib/billing/mercadopago';
 
 export async function POST(req: Request) {
   try {
     const ctx = await getAuthContext();
     if (!ctx) {
-      return NextResponse.json({ error: 'Faça login ou crie sua conta para assinar um plano.' }, { status: 401 });
+      return NextResponse.json(
+        { error: 'Faça login ou crie sua conta para assinar um plano.' },
+        { status: 401 }
+      );
     }
 
-    const { planId } = (await req.json()) as { planId?: string };
+    const { planId, billingMode } = (await req.json()) as {
+      planId?: string;
+      billingMode?: 'checkout_pro' | 'recurring';
+    };
     if (!planId) {
       return NextResponse.json({ error: 'Plano não informado.' }, { status: 400 });
     }
 
+    const mode = billingMode === 'recurring' ? 'recurring' : 'checkout_pro';
     const db = await getDb();
     const [plan] = await db.select().from(plans).where(eq(plans.id, planId)).limit(1);
     if (!plan) {
@@ -29,18 +39,30 @@ export async function POST(req: Request) {
       req.headers.get('origin')?.replace(/\/$/, '') ||
       'http://localhost:3010';
 
-    const mp = await createMercadoPagoSubscription({
-      companyId: ctx.activeCompany.id,
-      payerEmail: ctx.user.email,
-      planId: plan.id,
-      planName: plan.name,
-      priceCents: plan.priceCents,
-      backUrl: `${baseUrl}/app`,
-    });
+    const subscriptionId = newId('sub');
+    const mp =
+      mode === 'recurring'
+        ? await createMercadoPagoSubscription({
+            subscriptionId,
+            companyId: ctx.activeCompany.id,
+            payerEmail: ctx.user.email,
+            planId: plan.id,
+            planName: plan.name,
+            priceCents: plan.priceCents,
+            backUrl: `${baseUrl}/app`,
+          })
+        : await createMercadoPagoCheckoutPreference({
+            subscriptionId,
+            companyId: ctx.activeCompany.id,
+            payerEmail: ctx.user.email,
+            planId: plan.id,
+            planName: plan.name,
+            priceCents: plan.priceCents,
+            baseUrl,
+          });
 
     const now = new Date();
     const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-    const subscriptionId = newId('sub');
 
     await db.insert(subscriptions).values({
       id: subscriptionId,
@@ -66,7 +88,12 @@ export async function POST(req: Request) {
       externalId: mp.externalId,
       dueDate: now,
       paidAt: mp.status === 'active' ? now : null,
-      notes: mp.provider === 'sandbox' ? 'Pagamento simulado (Sandbox)' : 'Assinatura Mercado Pago',
+      notes:
+        mp.provider === 'sandbox'
+          ? 'Pagamento simulado (Sandbox)'
+          : mode === 'recurring'
+          ? 'Assinatura recorrente Mercado Pago'
+          : 'Checkout Pro Mercado Pago (Pix/Cartão/Boleto)',
     });
 
     await logAudit({
@@ -75,13 +102,14 @@ export async function POST(req: Request) {
       action: 'SUBSCRIBE_PLAN',
       entity: 'subscription',
       entityId: mp.externalId,
-      metadata: { planId: plan.id, provider: mp.provider, status: mp.status },
+      metadata: { planId: plan.id, provider: mp.provider, status: mp.status, mode },
     });
 
     return NextResponse.json({
       ok: true,
       provider: mp.provider,
       status: mp.status,
+      mode,
       redirectUrl: mp.initPointUrl,
     });
   } catch (err) {
