@@ -27,12 +27,23 @@ export function resolvePostgresUrl(): string | null {
     process.env.POSTGRES_URL,
     process.env.POSTGRES_PRISMA_URL,
     process.env.POSTGRES_URL_NON_POOLING,
+    process.env.DATABASE_URL_UNPOOLED,
   ];
   for (const val of candidates) {
     const trimmed = val?.trim();
     if (trimmed) return trimmed;
   }
   return null;
+}
+
+function sanitizePostgresUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    u.searchParams.delete('channel_binding');
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
 }
 
 export function getDbMode(): DbMode {
@@ -53,9 +64,11 @@ async function initDatabase(): Promise<AppDatabase> {
   if (databaseUrl) {
     const isLocal =
       databaseUrl.includes('localhost') || databaseUrl.includes('127.0.0.1');
+    const cleanUrl = sanitizePostgresUrl(databaseUrl);
     const pool = new Pool({
-      connectionString: databaseUrl,
-      max: 10,
+      connectionString: cleanUrl,
+      max: 5,
+      idleTimeoutMillis: 10000,
       ssl: isLocal ? undefined : { rejectUnauthorized: false },
     });
     const db = drizzlePg(pool, { schema });
