@@ -55,7 +55,8 @@ export function buildDpsId(input: {
 
 export function buildDpsXml(
   data: Omit<NfseXmlData, 'chaveAcesso' | 'codigoVerificacao'>,
-  versao: '1.01' | '1.02' = '1.01'
+  versao: '1.01' | '1.02' = '1.01',
+  options?: { omitIm?: boolean }
 ): {
   idDps: string;
   xml: string;
@@ -90,9 +91,10 @@ export function buildDpsXml(
       : '1';
 
   const regApTribSnXml = opSimpNac === '3' ? '\n          <regApTribSN>1</regApTribSN>' : '';
-  const imPrestXml = onlyDigits(data.prestador.inscricaoMunicipal)
-    ? `\n        <IM>${xmlEsc(onlyDigits(data.prestador.inscricaoMunicipal))}</IM>`
-    : '';
+  const imPrestXml =
+    !options?.omitIm && onlyDigits(data.prestador.inscricaoMunicipal)
+      ? `\n        <IM>${xmlEsc(onlyDigits(data.prestador.inscricaoMunicipal))}</IM>`
+      : '';
 
   const tomDoc = onlyDigits(data.tomador.documento);
   const tomDocTag = data.tomador.tipoPessoa === 'PF' ? 'CPF' : 'CNPJ';
@@ -175,6 +177,7 @@ export function buildDpsXml(
     : '';
 
   const finNfseXml = versao === '1.02' ? '\n    <finNFSe>0</finNFSe>' : '';
+  const indDestXml = versao === '1.02' ? '\n    <indDest>0</indDest>' : '';
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}">
@@ -197,14 +200,20 @@ export function buildDpsXml(
     <toma>
       <${tomDocTag}>${xmlEsc(tomDoc)}</${tomDocTag}>
       <xNome>${xmlEsc(data.tomador.nome.slice(0, 150))}</xNome>${tomEndXml}${tomFoneXml}${tomEmailXml}
-    </toma>
+    </toma>${indDestXml}
     <serv>
       <locPrest>
         <cLocPrestacao>${cLocPrestacao}</cLocPrestacao>
       </locPrest>
-      <cServ>
+      <cServ>${
+        versao === '1.02'
+          ? `
+        <cTribNac>${cTribNac}</cTribNac>${cNbsXml}
+        <xDescServ>${xmlEsc(data.servico.discriminacao.slice(0, 2000))}</xDescServ>`
+          : `
         <cTribNac>${cTribNac}</cTribNac>
-        <xDescServ>${xmlEsc(data.servico.discriminacao.slice(0, 2000))}</xDescServ>${cNbsXml}
+        <xDescServ>${xmlEsc(data.servico.discriminacao.slice(0, 2000))}</xDescServ>${cNbsXml}`
+      }
       </cServ>${infoComplXml}
     </serv>
     <valores>
@@ -364,8 +373,8 @@ export async function emitirNfseNacional(
 
   const url = `${getSefinBaseUrl(payload.ambiente)}/nfse`;
 
-  const transmit = async (versao: '1.01' | '1.02') => {
-    const { idDps, xml } = buildDpsXml(payload, versao);
+  const transmit = async (versao: '1.01' | '1.02', omitIm = false) => {
+    const { idDps, xml } = buildDpsXml(payload, versao, { omitIm });
     const signedXml = signXmlEnveloped(xml, 'infDPS', cert);
     const dpsXmlGZipB64 = zlib.gzipSync(Buffer.from(signedXml, 'utf8')).toString('base64');
     const res = await mtlsRequest({
@@ -374,15 +383,29 @@ export async function emitirNfseNacional(
       cert,
       bodyJson: { dpsXmlGZipB64 },
     });
-    return { idDps, res, text: res.body.toString('utf8') };
+    return { idDps, res, text: res.body.toString('utf8'), versao, omitIm };
   };
 
-  let attempt = await transmit('1.01');
+  let versaoAtual: '1.01' | '1.02' = payload.ambiente === 'homologacao' ? '1.02' : '1.01';
+  let omitImAtual = false;
+  let attempt = await transmit(versaoAtual, omitImAtual);
+
   if (
     attempt.res.statusCode === 400 &&
     /TVerNFSe|'versao' attribute is invalid/i.test(attempt.text)
   ) {
-    attempt = await transmit('1.02');
+    versaoAtual = versaoAtual === '1.01' ? '1.02' : '1.01';
+    attempt = await transmit(versaoAtual, omitImAtual);
+  }
+
+  // Algumas prefeituras não registram IM no CNC Nacional ([E0120]) — reenvia automaticamente sem <IM>
+  if (
+    attempt.res.statusCode === 400 &&
+    !omitImAtual &&
+    /E0120/i.test(attempt.text)
+  ) {
+    omitImAtual = true;
+    attempt = await transmit(versaoAtual, omitImAtual);
   }
 
   const { idDps, res, text } = attempt;
@@ -466,12 +489,16 @@ export async function cancelarNfseNacional(input: {
     return { res, text: res.body.toString('utf8') };
   };
 
-  let cancelAttempt = await transmitCancel('1.01');
+  let cancelAttempt = await transmitCancel(
+    input.ambiente === 'homologacao' ? '1.02' : '1.01'
+  );
   if (
     cancelAttempt.res.statusCode === 400 &&
     /TVerNFSe|'versao' attribute is invalid/i.test(cancelAttempt.text)
   ) {
-    cancelAttempt = await transmitCancel('1.02');
+    cancelAttempt = await transmitCancel(
+      input.ambiente === 'homologacao' ? '1.01' : '1.02'
+    );
   }
 
   const { res, text } = cancelAttempt;
