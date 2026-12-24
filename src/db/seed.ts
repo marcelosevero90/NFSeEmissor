@@ -63,7 +63,7 @@ export const SEED_PLANS = [
     priceCents: 24990,
     monthlyLimit: 600,
     recommended: false,
-    active: true,
+    active: false,
     sortOrder: 4,
     featuresJson: JSON.stringify([
       'Até 600 NFS-e por mês',

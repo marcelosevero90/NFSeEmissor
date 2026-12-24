@@ -40,6 +40,12 @@ export async function POST(req: Request) {
     if (!plan) {
       return NextResponse.json({ error: 'Plano não encontrado.' }, { status: 404 });
     }
+    if (!plan.active && plan.id !== TEST_PLAN_ID) {
+      return NextResponse.json(
+        { error: 'Este plano não está disponível para contratação no momento.' },
+        { status: 400 }
+      );
+    }
 
     const baseUrl =
       process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, '') ||

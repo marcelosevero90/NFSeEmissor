@@ -32,7 +32,7 @@ function CadastroForm() {
     cidade: '',
     uf: '',
     codIbge: '',
-    planId: ['trial', 'start', 'pro', 'business', 'corporativo'].includes(initialPlan)
+    planId: ['trial', 'start', 'pro', 'business'].includes(initialPlan)
       ? initialPlan
       : 'trial',
     lgpdAccepted: false,
@@ -246,7 +246,6 @@ function CadastroForm() {
                     <option value="start">Start — R$ 29,90/mês (20 notas)</option>
                     <option value="pro">Pro — R$ 59,90/mês (80 notas)</option>
                     <option value="business">Business — R$ 119,90/mês (250 notas)</option>
-                    <option value="corporativo">Corporativo — R$ 249,90/mês (600 notas)</option>
                   </select>
                 </div>
               </div>

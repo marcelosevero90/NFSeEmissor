@@ -39,7 +39,7 @@ export default async function HomePage() {
     monthlyLimit: number;
     featuresJson: string;
     recommended: boolean;
-  }> = SEED_PLANS;
+  }> = SEED_PLANS.filter((p) => p.active);
 
   try {
     const db = await getDb();
@@ -307,7 +307,7 @@ export default async function HomePage() {
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid md:grid-cols-3 gap-5">
               {planRows.map((plan) => {
                 const features = JSON.parse(plan.featuresJson) as string[];
                 return (
