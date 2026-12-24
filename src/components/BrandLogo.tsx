@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 export function BrandLogo({ href = '/', compact = false }: { href?: string; compact?: boolean }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-2.5 group focus:outline-none">
+    <Link href={href} className="inline-flex items-center gap-2 shrink-0 whitespace-nowrap group focus:outline-none">
       <svg
         width="30"
         height="30"

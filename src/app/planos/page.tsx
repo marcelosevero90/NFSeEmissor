@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ArrowLeft, CreditCard, Info, Sparkles } from 'lucide-react';
+import { Check, ArrowLeft, CreditCard, Info, Sparkles, Copy } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
 import {
   CityCompatibilityBadge,
@@ -37,6 +37,7 @@ export default function PlanosPage() {
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [billingMode, setBillingMode] = useState<'checkout_pro' | 'recurring'>('checkout_pro');
   const [error, setError] = useState('');
+  const [testLinkCopied, setTestLinkCopied] = useState(false);
 
   useEffect(() => {
     fetch('/api/billing/plans')
@@ -67,6 +68,34 @@ export default function PlanosPage() {
       router.refresh();
     } catch {
       setError('Falha de comunicação ao ativar os 7 dias grátis.');
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  async function handleCopyTestLink(planId: string) {
+    setError('');
+    setTestLinkCopied(false);
+    setSubmitting(`${planId}_copy`);
+    try {
+      const res = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planId, billingMode: 'checkout_pro' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.redirectUrl) {
+        setError(data.error || 'Não foi possível gerar o link de teste.');
+        return;
+      }
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(data.redirectUrl);
+        setTestLinkCopied(true);
+      } else {
+        window.prompt('Copie o link abaixo e abra em aba anônima:', data.redirectUrl);
+      }
+    } catch {
+      setError('Falha ao gerar link de pagamento.');
     } finally {
       setSubmitting(null);
     }
@@ -255,18 +284,36 @@ export default function PlanosPage() {
                     <p className="text-sm text-[#5f3d00]">
                       {testPlan.tagline} Libera até {testPlan.monthlyLimit} notas por 30 dias após aprovação do Mercado Pago.
                     </p>
+                    <p className="text-xs text-[#7a4700] leading-relaxed">
+                      <strong>Atenção:</strong> o Mercado Pago bloqueia pagar para a <strong>própria conta vendedora</strong> (botão &ldquo;Pagar&rdquo; desabilitado). Para testar o R$ 1,00, copie o link e abra em <strong>aba anônima</strong> usando Pix ou uma conta/cartão de outra pessoa.
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={submitting !== null}
-                    onClick={() => handleSubscribe(testPlan.id)}
-                    className="btn-primary shrink-0 min-h-[46px] px-5 text-sm bg-[#9a5b00] hover:bg-[#7d4900]"
-                  >
-                    <CreditCard className="w-4 h-4" aria-hidden="true" />
-                    {submitting === testPlan.id
-                      ? 'Abrindo Mercado Pago...'
-                      : 'Testar pagamento de R$ 1,00'}
-                  </button>
+                  <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={submitting !== null}
+                      onClick={() => handleCopyTestLink(testPlan.id)}
+                      className="btn-secondary min-h-[46px] px-4 text-sm border-[#d7b269] text-[#5f3d00]"
+                    >
+                      <Copy className="w-4 h-4" aria-hidden="true" />
+                      {submitting === `${testPlan.id}_copy`
+                        ? 'Gerando...'
+                        : testLinkCopied
+                        ? 'Link copiado!'
+                        : 'Copiar link (aba anônima)'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting !== null}
+                      onClick={() => handleSubscribe(testPlan.id)}
+                      className="btn-primary min-h-[46px] px-5 text-sm bg-[#9a5b00] hover:bg-[#7d4900]"
+                    >
+                      <CreditCard className="w-4 h-4" aria-hidden="true" />
+                      {submitting === testPlan.id
+                        ? 'Abrindo Mercado Pago...'
+                        : 'Testar pagamento de R$ 1,00'}
+                    </button>
+                  </div>
                 </section>
               ))}
 

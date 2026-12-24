@@ -31,6 +31,8 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     scroll-behavior: smooth;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   body {
@@ -38,6 +40,8 @@
     background-color: var(--color-canvas);
     color: var(--color-ink);
     margin: 0;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   :focus-visible {
@@ -222,6 +226,9 @@ dialog::backdrop {
 }
 
 @container (width < 680px) {
+  .responsive-table-wrap {
+    overflow-x: hidden;
+  }
   .responsive-table,
   .responsive-table thead,
   .responsive-table tbody,

@@ -1,3 +1,5 @@
+import { canAccessTestPlan, TEST_PLAN_ID } from './test-plan';
+
 export function isMercadoPagoConfigured(): boolean {
   return Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN?.trim());
 }
@@ -38,9 +40,6 @@ export async function createMercadoPagoCheckoutPreference(input: {
         unit_price: Number((input.priceCents / 100).toFixed(2)),
       },
     ],
-    payer: {
-      email: input.payerEmail,
-    },
     external_reference: `${input.subscriptionId}|${input.companyId}|${input.planId}`,
     back_urls: {
       success: `${input.baseUrl}/app?pagamento=aprovado`,
@@ -49,6 +48,12 @@ export async function createMercadoPagoCheckoutPreference(input: {
     },
     statement_descriptor: 'SELONFS',
   };
+
+  // Não pré-preenche payer.email no plano de teste nem para a conta vendedora,
+  // evitando bloqueio de autopagamento do Mercado Pago em testes via aba anônima / Pix.
+  if (input.planId !== TEST_PLAN_ID && !canAccessTestPlan(input.payerEmail)) {
+    bodyPayload.payer = { email: input.payerEmail };
+  }
 
   if (isHttps) {
     bodyPayload.auto_return = 'approved';

@@ -113,7 +113,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-dvh flex flex-col lg:flex-row bg-[#f7f6f2]">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip flex flex-col lg:flex-row bg-[#f7f6f2]">
       {/* Sidebar Desktop */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#ffffff] border-r border-[#e4e1d8] sticky top-0 h-dvh">
         <div className="h-16 px-5 flex items-center border-b border-[#e4e1d8]">
@@ -234,13 +234,13 @@ export function AppShell({
       {/* Área Principal */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar Mobile */}
-        <header className="lg:hidden sticky top-0 z-20 bg-[#ffffff] border-b border-[#e4e1d8] px-4 h-14 flex items-center justify-between gap-3">
+        <header className="lg:hidden sticky top-0 z-20 bg-[#ffffff] border-b border-[#e4e1d8] px-3 h-14 w-full max-w-full overflow-hidden flex items-center justify-between gap-2">
           <BrandLogo href="/app" compact />
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center justify-end gap-1.5 flex-1 min-w-0">
             {context.user.isSuperAdmin && (
               <Link
                 href="/admin"
-                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]"
+                className="shrink-0 px-2 py-1 rounded-md text-[11px] font-semibold bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]"
               >
                 Admin
               </Link>
@@ -249,7 +249,7 @@ export function AppShell({
               aria-label="Trocar empresa ativa"
               value={context.activeCompany.id}
               onChange={(e) => handleSwitchCompany(e.target.value)}
-              className="max-w-[155px] truncate text-xs font-medium bg-[#faf9f5] border border-[#dcd7cb] rounded-md px-2 py-1.5 text-[#14181f]"
+              className="flex-1 min-w-0 max-w-[130px] truncate text-xs font-medium bg-[#faf9f5] border border-[#dcd7cb] rounded-md px-2 py-1.5 text-[#14181f]"
             >
               {context.companies.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -262,7 +262,7 @@ export function AppShell({
               onClick={() => setSupportOpen(true)}
               aria-label="Suporte"
               title="Suporte"
-              className="p-2 rounded-md text-[#525866] hover:bg-[#f1efe8] hover:text-[#0f6e56]"
+              className="shrink-0 p-1.5 rounded-md text-[#525866] hover:bg-[#f1efe8] hover:text-[#0f6e56]"
             >
               <Headphones className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -270,7 +270,7 @@ export function AppShell({
               type="button"
               onClick={handleLogout}
               aria-label="Sair"
-              className="p-2 rounded-md text-[#525866] hover:bg-[#f1efe8]"
+              className="shrink-0 p-1.5 rounded-md text-[#525866] hover:bg-[#f1efe8]"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -370,7 +370,7 @@ export function AppShell({
       {/* Bottom Navigation Mobile (uso com uma mão) */}
       <nav
         aria-label="Navegação móvel"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#ffffff] border-t border-[#e4e1d8] px-1 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5"
+        className="lg:hidden fixed bottom-0 left-0 right-0 w-full max-w-full z-30 bg-[#ffffff] border-t border-[#e4e1d8] px-1 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5"
       >
         {[
           { href: '/app', label: 'Painel', icon: LayoutDashboard },
