@@ -229,6 +229,18 @@ CREATE TABLE IF NOT EXISTS payments (
 CREATE INDEX IF NOT EXISTS payments_company_idx ON payments(company_id);
 CREATE INDEX IF NOT EXISTS payments_status_idx ON payments(status);
 
+CREATE TABLE IF NOT EXISTS municipal_convenio_cache (
+  cod_ibge TEXT PRIMARY KEY,
+  cidade TEXT,
+  uf TEXT,
+  status TEXT NOT NULL,
+  aderente_ambiente_nacional INTEGER NOT NULL DEFAULT 0,
+  aderente_emissor_nacional INTEGER NOT NULL DEFAULT 0,
+  situacao_rfb INTEGER NOT NULL DEFAULT 0,
+  mensagem TEXT,
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_super_admin BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;

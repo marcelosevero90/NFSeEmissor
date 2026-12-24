@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search, Loader2, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { CityCompatibilityBadge } from '@/components/CityCompatibilityChecker';
 import { formatCnpj, formatCep, formatPhone, onlyDigits } from '@/lib/validators';
 
 function CadastroForm() {
@@ -431,6 +432,14 @@ function CadastroForm() {
                   />
                 </div>
               </div>
+
+              {onlyDigits(form.codIbge).length === 7 && (
+                <CityCompatibilityBadge
+                  codIbge={form.codIbge}
+                  cidade={form.cidade}
+                  uf={form.uf}
+                />
+              )}
             </fieldset>
 
             <div className="p-4 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] flex items-start gap-3">

@@ -18,6 +18,7 @@ import { getDb } from '@/db';
 import { plans } from '@/db/schema';
 import { SEED_PLANS } from '@/db/seed';
 import { BrandLogo } from '@/components/BrandLogo';
+import { CityCompatibilityChecker } from '@/components/CityCompatibilityChecker';
 import { formatBRL } from '@/lib/validators';
 import {
   SUPPORT_WHATSAPP_DISPLAY,
@@ -63,6 +64,7 @@ export default async function HomePage() {
           <nav aria-label="Menu principal" className="hidden md:flex items-center gap-7 text-sm font-medium text-[#525866]">
             <a href="#como-funciona" className="hover:text-[#14181f]">Como funciona</a>
             <a href="#facilitadores" className="hover:text-[#14181f]">Facilitadores</a>
+            <a href="#verificar-cidade" className="hover:text-[#14181f]">Cidades atendidas</a>
             <a href="#planos" className="hover:text-[#14181f]">Planos</a>
             <a href="#suporte" className="hover:text-[#14181f]">Suporte</a>
             <Link href="/privacidade" className="hover:text-[#14181f]">LGPD</Link>
@@ -253,6 +255,26 @@ export default async function HomePage() {
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        {/* Verificador de compatibilidade municipal */}
+        <section id="verificar-cidade" className="border-t border-[#e4e1d8] bg-[#f7f6f2] py-14">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="card p-6 sm:p-8 space-y-4">
+              <div className="max-w-2xl space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0f6e56]">
+                  Antes de assinar
+                </p>
+                <h2 className="text-2xl font-bold tracking-tight text-[#14181f]">
+                  Verifique se sua cidade já emite pelo Portal Nacional
+                </h2>
+                <p className="text-sm text-[#525866] leading-relaxed">
+                  O Selo NFS emite diretamente pelo <strong>Padrão Nacional da NFS-e</strong> (sem taxas extras por nota). Consulte agora pelo CEP ou CNPJ da sua empresa — direto na base oficial do governo.
+                </p>
+              </div>
+              <CityCompatibilityChecker showCta />
+            </div>
           </div>
         </section>
 

@@ -50,6 +50,14 @@ export async function GET() {
     return NextResponse.json({
       plans: mapped,
       mercadopagoConfigured: Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()),
+      activeCompany: ctx
+        ? {
+            razaoSocial: ctx.activeCompany.razaoSocial,
+            cidade: ctx.activeCompany.cidade,
+            uf: ctx.activeCompany.uf,
+            codIbge: ctx.activeCompany.codIbge,
+          }
+        : null,
     });
   } catch (err) {
     console.error('Aviso: usando SEED_PLANS em /api/billing/plans:', err);
@@ -63,6 +71,14 @@ export async function GET() {
         features: JSON.parse(p.featuresJson) as string[],
       })),
       mercadopagoConfigured: Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()),
+      activeCompany: ctx
+        ? {
+            razaoSocial: ctx.activeCompany.razaoSocial,
+            cidade: ctx.activeCompany.cidade,
+            uf: ctx.activeCompany.uf,
+            codIbge: ctx.activeCompany.codIbge,
+          }
+        : null,
       fallback: true,
     });
   }

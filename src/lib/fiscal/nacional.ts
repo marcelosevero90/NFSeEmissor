@@ -231,6 +231,7 @@ function mtlsRequest(input: {
   cert: ParsedPfx;
   bodyJson?: unknown;
   accept?: string;
+  timeoutMs?: number;
 }): Promise<MtlsResponse> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(input.url);
@@ -245,7 +246,7 @@ function mtlsRequest(input: {
         key: input.cert.privateKeyPem,
         cert: input.cert.certificateChainPem,
         rejectUnauthorized: false,
-        timeout: 25000,
+        timeout: input.timeoutMs ?? 25000,
         headers: {
           Accept: input.accept || 'application/json',
           ...(bodyBuf
@@ -579,5 +580,77 @@ export async function testarConexaoNacional(input: {
     convenioProducaoAtivo,
     convenioMensagem,
     convenioResumo: convText.slice(0, 400),
+  };
+}
+
+export async function consultarConvenioProducao(
+  codIbge: string,
+  certCreds: { pfxBase64: string; senha: string }
+): Promise<{
+  httpStatus: number;
+  aderenteAmbienteNacional: number;
+  aderenteEmissorNacional: number;
+  situacaoRfb: number;
+  mensagem: string;
+}> {
+  const cert = parsePfxCertificate(certCreds.pfxBase64, certCreds.senha);
+  const ibge = onlyDigits(codIbge);
+  const url = `https://adn.nfse.gov.br/parametrizacao/${ibge}/convenio`;
+
+  let res: MtlsResponse | null = null;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await mtlsRequest({
+        url,
+        method: 'GET',
+        cert,
+        accept: 'application/json',
+        timeoutMs: 12000,
+      });
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  if (!res) {
+    throw lastErr instanceof Error
+      ? lastErr
+      : new Error('Tempo esgotado ao consultar o Portal Nacional da NFS-e.');
+  }
+
+  const text = res.body.toString('utf8');
+  let aderenteAmbienteNacional = 0;
+  let aderenteEmissorNacional = 0;
+  let situacaoRfb = 0;
+  let mensagem = '';
+
+  try {
+    const json = JSON.parse(text) as {
+      parametrosConvenio?: {
+        aderenteAmbienteNacional?: number;
+        aderenteEmissorNacional?: number;
+        situacaoEmissaoPadraoContribuintesRFB?: number;
+      } | null;
+      mensagem?: string;
+    };
+    const p = json.parametrosConvenio;
+    if (p) {
+      aderenteAmbienteNacional = Number(p.aderenteAmbienteNacional ?? 0);
+      aderenteEmissorNacional = Number(p.aderenteEmissorNacional ?? 0);
+      situacaoRfb = Number(p.situacaoEmissaoPadraoContribuintesRFB ?? 0);
+    }
+    mensagem = String(json.mensagem ?? '').trim();
+  } catch {
+    mensagem = text.slice(0, 200).trim();
+  }
+
+  return {
+    httpStatus: res.statusCode,
+    aderenteAmbienteNacional,
+    aderenteEmissorNacional,
+    situacaoRfb,
+    mensagem,
   };
 }

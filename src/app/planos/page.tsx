@@ -5,6 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, ArrowLeft, CreditCard, Info, Sparkles } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import {
+  CityCompatibilityBadge,
+  CityCompatibilityChecker,
+} from '@/components/CityCompatibilityChecker';
 import { formatBRL } from '@/lib/validators';
 
 interface PlanItem {
@@ -22,6 +26,13 @@ export default function PlanosPage() {
   const router = useRouter();
   const [plans, setPlans] = useState<PlanItem[]>([]);
   const [mpConfigured, setMpConfigured] = useState(false);
+  const [activeCompany, setActiveCompany] = useState<{
+    razaoSocial: string;
+    cidade: string | null;
+    uf: string | null;
+    codIbge: string | null;
+  } | null>(null);
+  const [showOtherCityChecker, setShowOtherCityChecker] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [billingMode, setBillingMode] = useState<'checkout_pro' | 'recurring'>('checkout_pro');
@@ -33,6 +44,7 @@ export default function PlanosPage() {
       .then((d) => {
         setPlans(d.plans ?? []);
         setMpConfigured(Boolean(d.mercadopagoConfigured));
+        setActiveCompany(d.activeCompany ?? null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -136,6 +148,48 @@ export default function PlanosPage() {
             {submitting === 'trial' ? 'Ativando...' : 'Ativar 7 dias grátis'}
           </button>
         </section>
+
+        {/* Compatibilidade da cidade com o Portal Nacional */}
+        {!loading && (
+          <section className="mb-6 card p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#14181f]">
+                  Compatibilidade da cidade com o Portal Nacional
+                </h2>
+                <p className="text-xs text-[#6e7582]">
+                  Confirme se seu município emite pelo Padrão Nacional da NFS-e antes de assinar.
+                </p>
+              </div>
+              {activeCompany?.codIbge && (
+                <button
+                  type="button"
+                  onClick={() => setShowOtherCityChecker((v) => !v)}
+                  className="text-xs font-semibold text-[#0f6e56] hover:underline cursor-pointer"
+                >
+                  {showOtherCityChecker ? 'Ocultar busca' : 'Consultar outra cidade'}
+                </button>
+              )}
+            </div>
+
+            {activeCompany?.codIbge ? (
+              <>
+                <CityCompatibilityBadge
+                  codIbge={activeCompany.codIbge}
+                  cidade={activeCompany.cidade}
+                  uf={activeCompany.uf}
+                />
+                {showOtherCityChecker && (
+                  <div className="pt-2 border-t border-[#eeebe3]">
+                    <CityCompatibilityChecker showCta={false} compact />
+                  </div>
+                )}
+              </>
+            ) : (
+              <CityCompatibilityChecker showCta={false} compact />
+            )}
+          </section>
+        )}
 
         {!mpConfigured && !loading && (
           <div className="mb-6 p-4 rounded-xl bg-[#fef6e7] border border-[#f3d9a8] text-sm text-[#7a4700] flex items-start gap-2.5">

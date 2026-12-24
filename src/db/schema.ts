@@ -299,3 +299,15 @@ export const auditLogs = pgTable(
     index('audit_logs_user_idx').on(table.userId),
   ]
 );
+
+export const municipalConvenioCache = pgTable('municipal_convenio_cache', {
+  codIbge: text('cod_ibge').primaryKey(),
+  cidade: text('cidade'),
+  uf: text('uf'),
+  status: text('status').notNull(), // 'ativo_automatico' | 'ativo_verificacao' | 'nao_aderente'
+  aderenteAmbienteNacional: integer('aderente_ambiente_nacional').default(0).notNull(),
+  aderenteEmissorNacional: integer('aderente_emissor_nacional').default(0).notNull(),
+  situacaoRfb: integer('situacao_rfb').default(0).notNull(),
+  mensagem: text('mensagem'),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).defaultNow().notNull(),
+});
