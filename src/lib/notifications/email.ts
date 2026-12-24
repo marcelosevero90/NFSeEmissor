@@ -22,8 +22,19 @@ export function getEmailProvider(): 'resend' | 'smtp' | 'dev_log' {
 
 function getFromAddress(): string {
   const configured = process.env.EMAIL_FROM?.trim();
-  if (configured) return configured;
+  const smtpHost = (process.env.SMTP_HOST ?? '').toLowerCase();
   const smtpUser = process.env.SMTP_USER?.trim();
+
+  if (configured) {
+    // Em SMTP Gmail, o domínio do remetente deve coincidir com SMTP_USER para evitar spam/rejeição
+    if (smtpHost.includes('gmail.com') && smtpUser) {
+      const configuredEmail = configured.match(/<([^>]+)>/)?.[1] ?? configured;
+      if (configuredEmail.toLowerCase() !== smtpUser.toLowerCase()) {
+        return `Selo NFS <${smtpUser}>`;
+      }
+    }
+    return configured;
+  }
   if (smtpUser) return `Selo NFS <${smtpUser}>`;
   return 'Selo NFS <nao-responda@selonfs.com.br>';
 }
@@ -33,6 +44,7 @@ export async function sendEmail(input: {
   subject: string;
   html: string;
   text?: string;
+  replyTo?: string;
   attachments?: EmailAttachment[];
   devHint?: string;
 }): Promise<SendEmailResult> {
@@ -49,6 +61,7 @@ export async function sendEmail(input: {
       body: JSON.stringify({
         from,
         to: [input.to],
+        ...(input.replyTo ? { reply_to: input.replyTo } : {}),
         subject: input.subject,
         html: input.html,
         text: input.text,
@@ -80,6 +93,7 @@ export async function sendEmail(input: {
     await transporter.sendMail({
       from,
       to: input.to,
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
       subject: input.subject,
       html: input.html,
       text: input.text,
@@ -173,6 +187,30 @@ export function buildInvoiceEmailHtml(input: {
        </tr>
      </table>
      <a href="${input.publicUrl}" style="display:inline-block;background:#0F6E56;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">Visualizar nota e imprimir PDF</a>
-     <p style="font-size:13px;color:#6B7280;margin:16px 0 0;">O arquivo XML fiscal também está anexado a este e-mail.</p>`
+     <p style="font-size:13px;color:#6B7280;margin:16px 0 0;">O PDF (DANFSE) e o arquivo XML fiscal também estão anexados a este e-mail.</p>`
   );
+}
+
+export function buildInvoiceEmailText(input: {
+  tomadorNome: string;
+  prestadorNome: string;
+  numero: number;
+  valorFormatado: string;
+  discriminacao: string;
+  publicUrl: string;
+}): string {
+  return [
+    `Olá, ${input.tomadorNome}.`,
+    '',
+    `A empresa ${input.prestadorNome} emitiu a Nota Fiscal de Serviço eletrônica nº ${input.numero} para você.`,
+    '',
+    `Valor dos serviços: ${input.valorFormatado}`,
+    `Descrição: ${input.discriminacao}`,
+    '',
+    `Visualizar nota e imprimir PDF: ${input.publicUrl}`,
+    '',
+    'O PDF (DANFSE) e o arquivo XML fiscal seguem anexados a este e-mail.',
+    '',
+    'Enviado via Selo NFS.',
+  ].join('\n');
 }

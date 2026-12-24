@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { eq } from 'drizzle-orm';
-import { Download, MessageCircle } from 'lucide-react';
+import { Download, MessageCircle, ExternalLink } from 'lucide-react';
 import { getDb } from '@/db';
 import { invoices, companies } from '@/db/schema';
 import { formatBRL, formatDateTimeBR, formatDocument, formatCnpj } from '@/lib/validators';
@@ -54,15 +54,24 @@ export default async function PublicInvoicePage({
           </span>
           <div className="flex flex-wrap gap-2">
             <PrintButton />
+            <a
+              href={`/api/invoices/${inv.id}/danfse?token=${encodeURIComponent(inv.publicToken)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary min-h-[40px] text-sm"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              Baixar PDF (DANFSE)
+            </a>
             {inv.provedorFiscal === 'nacional' && (
               <a
-                href={`/api/invoices/${inv.id}/danfse?token=${encodeURIComponent(inv.publicToken)}`}
+                href={`https://www.${inv.ambiente === 'homologacao' ? 'producaorestrita.' : ''}nfse.gov.br/ConsultaPublica/?tpc=1&chave=${encodeURIComponent(inv.chaveAcesso)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-secondary min-h-[40px] text-sm"
               >
-                <Download className="w-4 h-4" aria-hidden="true" />
-                PDF Oficial (Gov.br)
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                Consultar no Gov.br
               </a>
             )}
             <a

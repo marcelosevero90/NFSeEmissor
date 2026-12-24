@@ -4,7 +4,13 @@ import { getDb } from '@/db';
 import { invoices } from '@/db/schema';
 import { getAuthContext, logAudit } from '@/lib/auth';
 import { formatBRL } from '@/lib/validators';
-import { sendEmail, buildInvoiceEmailHtml } from '@/lib/notifications/email';
+import { generateDanfsePdf } from '@/lib/fiscal/danfse-pdf';
+import {
+  sendEmail,
+  buildInvoiceEmailHtml,
+  buildInvoiceEmailText,
+  type EmailAttachment,
+} from '@/lib/notifications/email';
 
 export async function POST(
   req: Request,
@@ -35,26 +41,45 @@ export async function POST(
     req.headers.get('origin')?.replace(/\/$/, '') ||
     'http://localhost:3010';
   const publicUrl = `${baseUrl}/nf/${inv.publicToken}`;
-  const xmlFileName = `NFSe_${String(inv.numero).padStart(6, '0')}_${inv.codigoVerificacao}.xml`;
+  const numPad = String(inv.numero).padStart(6, '0');
+  const xmlFileName = `NFSe_${numPad}_${inv.codigoVerificacao}.xml`;
+  const attachments: EmailAttachment[] = [
+    {
+      filename: xmlFileName,
+      content: inv.xmlContent,
+      contentType: 'application/xml',
+    },
+  ];
+  try {
+    const pdfBytes = await generateDanfsePdf({
+      invoice: inv,
+      company: ctx.activeCompany,
+    });
+    attachments.unshift({
+      filename: `DANFSE_NFSe_${numPad}.pdf`,
+      content: Buffer.from(pdfBytes),
+      contentType: 'application/pdf',
+    });
+  } catch (pdfErr) {
+    console.error('Aviso: falha ao anexar PDF DANFSE no e-mail:', pdfErr);
+  }
+
+  const emailPayload = {
+    tomadorNome: inv.tomadorNome,
+    prestadorNome: ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial,
+    numero: inv.numero,
+    valorFormatado: formatBRL(inv.valorServicos),
+    discriminacao: inv.discriminacao,
+    publicUrl,
+  };
 
   const emailRes = await sendEmail({
     to: targetEmail,
+    replyTo: ctx.activeCompany.email || undefined,
     subject: `NFS-e nº ${inv.numero} — ${ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial}`,
-    html: buildInvoiceEmailHtml({
-      tomadorNome: inv.tomadorNome,
-      prestadorNome: ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial,
-      numero: inv.numero,
-      valorFormatado: formatBRL(inv.valorServicos),
-      discriminacao: inv.discriminacao,
-      publicUrl,
-    }),
-    attachments: [
-      {
-        filename: xmlFileName,
-        content: inv.xmlContent,
-        contentType: 'application/xml',
-      },
-    ],
+    html: buildInvoiceEmailHtml(emailPayload),
+    text: buildInvoiceEmailText(emailPayload),
+    attachments,
     devHint: publicUrl,
   });
 

@@ -6,8 +6,14 @@ import { getAuthContext, logAudit } from '@/lib/auth';
 import { newId, randomToken, decryptSecret } from '@/lib/crypto';
 import { emitInvoiceSchema, currentCompetencia, formatBRL } from '@/lib/validators';
 import { emitirNfse } from '@/lib/fiscal/provider';
+import { generateDanfsePdf } from '@/lib/fiscal/danfse-pdf';
 import { saveXmlToStorage, buildSearchableXmlFileName } from '@/lib/storage/drive';
-import { sendEmail, buildInvoiceEmailHtml } from '@/lib/notifications/email';
+import {
+  sendEmail,
+  buildInvoiceEmailHtml,
+  buildInvoiceEmailText,
+  type EmailAttachment,
+} from '@/lib/notifications/email';
 import {
   buildNfseWhatsappMessage,
   buildWhatsappShareUrl,
@@ -246,24 +252,73 @@ export async function POST(req: Request) {
 
     if (d.enviarEmail && customer.email) {
       try {
+        const attachments: EmailAttachment[] = [
+          {
+            filename: xmlFileName,
+            content: fiscalRes.xmlContent,
+            contentType: 'application/xml',
+          },
+        ];
+        try {
+          const pdfBytes = await generateDanfsePdf({
+            invoice: {
+              numero: fiscalRes.numero,
+              serie: ctx.activeCompany.serieRps || '1',
+              chaveAcesso: fiscalRes.chaveAcesso,
+              codigoVerificacao: fiscalRes.codigoVerificacao,
+              competencia,
+              status: 'autorizada',
+              ambiente,
+              provedorFiscal: fiscalRes.provider,
+              tomadorNome: customer.nome,
+              tomadorDocumento: customer.documento,
+              tomadorEmail: customer.email,
+              tomadorWhatsapp: customer.telefoneWhatsapp,
+              codigoLc116: d.codigoLc116,
+              codigoNbs: d.codigoNbs || null,
+              discriminacao: d.discriminacao,
+              informacoesComplementares: d.informacoesComplementares || null,
+              valorServicos: d.valorServicos,
+              aliquotaIss: d.aliquotaIss,
+              valorIss,
+              issRetido: d.issRetido,
+              valorIr,
+              valorPis,
+              valorCofins,
+              valorCsll,
+              valorInss,
+              valorLiquido,
+              emitidoEm,
+              canceladoEm: null,
+              motivoCancelamento: null,
+            },
+            company: ctx.activeCompany,
+          });
+          attachments.unshift({
+            filename: `DANFSE_NFSe_${String(fiscalRes.numero).padStart(6, '0')}.pdf`,
+            content: Buffer.from(pdfBytes),
+            contentType: 'application/pdf',
+          });
+        } catch (pdfErr) {
+          console.error('Aviso: falha ao anexar PDF DANFSE no e-mail:', pdfErr);
+        }
+
+        const emailPayload = {
+          tomadorNome: customer.nome,
+          prestadorNome: ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial,
+          numero: fiscalRes.numero,
+          valorFormatado: formatBRL(d.valorServicos),
+          discriminacao: d.discriminacao,
+          publicUrl,
+        };
+
         await sendEmail({
           to: customer.email,
+          replyTo: ctx.activeCompany.email || undefined,
           subject: `NFS-e nº ${fiscalRes.numero} — ${ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial}`,
-          html: buildInvoiceEmailHtml({
-            tomadorNome: customer.nome,
-            prestadorNome: ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial,
-            numero: fiscalRes.numero,
-            valorFormatado: formatBRL(d.valorServicos),
-            discriminacao: d.discriminacao,
-            publicUrl,
-          }),
-          attachments: [
-            {
-              filename: xmlFileName,
-              content: fiscalRes.xmlContent,
-              contentType: 'application/xml',
-            },
-          ],
+          html: buildInvoiceEmailHtml(emailPayload),
+          text: buildInvoiceEmailText(emailPayload),
+          attachments,
           devHint: publicUrl,
         });
         emailEnviadoEm = new Date();
