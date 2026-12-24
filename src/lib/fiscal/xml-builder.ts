@@ -76,7 +76,7 @@ export function buildNfseXml(data: NfseXmlData): string {
     : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<NFSe versao="1.00" xmlns="http://www.sped.fazenda.gov.br/nfse">
+<NFSe versao="1.01" xmlns="http://www.sped.fazenda.gov.br/nfse">
   <infNFSe Id="NFS${xmlEsc(data.chaveAcesso)}">
     <xLocEmi>${xmlEsc(data.prestador.cidade ?? '')}</xLocEmi>
     <xLocPrestacao>${xmlEsc(data.prestador.cidade ?? '')}</xLocPrestacao>
@@ -113,7 +113,7 @@ export function buildNfseXml(data: NfseXmlData): string {
       ).toFixed(2)}</vTotalRet>
       <vLiq>${data.servico.valorLiquido.toFixed(2)}</vLiq>
     </valores>
-    <DPS versao="1.00">
+    <DPS versao="1.01">
       <infDPS Id="DPS${xmlEsc(data.chaveAcesso)}">
         <tpAmb>${tpAmb}</tpAmb>
         <dhEmi>${xmlEsc(data.emitidoEmIso)}</dhEmi>
@@ -143,8 +143,8 @@ export function buildNfseXml(data: NfseXmlData): string {
         <serv>
           <cServ>
             <cTribNac>${xmlEsc(data.servico.codigoLc116.replace(/\./g, ''))}</cTribNac>
-            <cNBS>${xmlEsc(data.servico.codigoNbs ?? '')}</cNBS>
             <xDescServ>${xmlEsc(data.servico.discriminacao)}</xDescServ>
+            <cNBS>${xmlEsc(data.servico.codigoNbs ?? '')}</cNBS>
           </cServ>${infoComplXml}
         </serv>
         <valores>

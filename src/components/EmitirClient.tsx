@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -8,6 +8,8 @@ import {
   Search,
   Loader2,
   CheckCircle2,
+  AlertCircle,
+  Check,
   MessageCircle,
   Mail,
   ExternalLink,
@@ -126,8 +128,20 @@ export function EmitirClient(props: {
   const [enviarWhatsapp, setEnviarWhatsapp] = useState(true);
 
   const [emitting, setEmitting] = useState(false);
+  const [emitModalState, setEmitModalState] = useState<'idle' | 'processing' | 'error'>('idle');
+  const [emitStep, setEmitStep] = useState(0);
   const [error, setError] = useState('');
   const [emitted, setEmitted] = useState<EmittedSummary | null>(null);
+
+  useEffect(() => {
+    if (emitModalState !== 'processing') return;
+    const t1 = window.setTimeout(() => setEmitStep(1), 900);
+    const t2 = window.setTimeout(() => setEmitStep(2), 2600);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [emitModalState]);
 
   // Modal de cadastro rápido de cliente
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
@@ -278,13 +292,17 @@ export function EmitirClient(props: {
     setError('');
     if (!customerId) {
       setError('Selecione ou cadastre um cliente antes de emitir.');
+      setEmitModalState('error');
       return;
     }
     if (valorNum <= 0) {
       setError('Informe um valor maior que zero.');
+      setEmitModalState('error');
       return;
     }
     setEmitting(true);
+    setEmitStep(0);
+    setEmitModalState('processing');
     try {
       const res = await fetch('/api/invoices', {
         method: 'POST',
@@ -311,12 +329,15 @@ export function EmitirClient(props: {
       const d = await res.json();
       if (!res.ok) {
         setError(d.error || 'Erro ao emitir NFS-e.');
+        setEmitModalState('error');
         return;
       }
+      setEmitModalState('idle');
       setEmitted(d.invoice);
       router.refresh();
     } catch {
       setError('Erro de comunicação ao emitir a nota.');
+      setEmitModalState('error');
     } finally {
       setEmitting(false);
     }
@@ -338,7 +359,7 @@ export function EmitirClient(props: {
         </Link>
       </div>
 
-      {error && (
+      {error && emitModalState === 'idle' && (
         <div role="alert" className="p-3.5 rounded-lg bg-[#fef3f2] border border-[#f5ccc8] text-sm text-[#b42318]">
           {error}
         </div>
@@ -594,6 +615,99 @@ export function EmitirClient(props: {
           {emitting ? 'Emitindo e salvando XML...' : `Emitir NFS-e de ${formatBRL(valorNum)}`}
         </button>
       </form>
+
+      {/* Overlay bloqueante: acompanhamento em tempo real e resultado/erro na frente do usuário */}
+      {emitModalState !== 'idle' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="emit-overlay-title"
+          className="fixed inset-0 z-50 bg-[#14181f]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#e4e1d8] rounded-xl shadow-[0_24px_60px_rgba(20,24,31,0.22)] w-full max-w-md p-6 space-y-5">
+            {emitModalState === 'processing' ? (
+              <>
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-[#ecf6f2] border border-[#bdded3] flex items-center justify-center shrink-0">
+                    <Loader2 className="w-5 h-5 text-[#0f6e56] animate-spin" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 id="emit-overlay-title" className="text-lg font-bold text-[#14181f]">
+                      Emitindo NFS-e...
+                    </h2>
+                    <p className="text-xs text-[#6e7582]">
+                      Aguarde alguns segundos. Não feche esta página.
+                    </p>
+                  </div>
+                </div>
+
+                <ol className="space-y-2.5 text-sm">
+                  {[
+                    'Assinando DPS com Certificado Digital A1',
+                    'Transmitindo e validando na Sefin Nacional',
+                    'Salvando XML no Google Drive e preparando entrega',
+                  ].map((label, idx) => {
+                    const done = emitStep > idx;
+                    const active = emitStep === idx;
+                    return (
+                      <li
+                        key={label}
+                        className={`flex items-center gap-2.5 p-2.5 rounded-lg border ${
+                          done
+                            ? 'bg-[#ecf6f2] border-[#bdded3] text-[#0f6e56]'
+                            : active
+                            ? 'bg-[#faf9f5] border-[#dcd7cb] text-[#14181f] font-medium'
+                            : 'bg-white border-[#eeebe3] text-[#8a909b]'
+                        }`}
+                      >
+                        {done ? (
+                          <Check className="w-4 h-4 shrink-0 text-[#0f6e56]" aria-hidden="true" />
+                        ) : active ? (
+                          <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#0f6e56]" aria-hidden="true" />
+                        ) : (
+                          <span className="w-2 h-2 mx-1 rounded-full bg-[#cfc9bc] shrink-0" aria-hidden="true" />
+                        )}
+                        <span className="text-xs sm:text-sm">{label}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
+            ) : (
+              <>
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-full bg-[#fef3f2] border border-[#f5ccc8] flex items-center justify-center shrink-0">
+                    <AlertCircle className="w-5 h-5 text-[#b42318]" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 id="emit-overlay-title" className="text-lg font-bold text-[#14181f]">
+                      Não foi possível emitir a NFS-e
+                    </h2>
+                    <p className="text-xs text-[#6e7582]">
+                      Revise o detalhe abaixo — seus dados preenchidos continuam salvos na tela.
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-lg bg-[#fef3f2] border border-[#f5ccc8] text-xs sm:text-sm text-[#b42318] break-words leading-relaxed max-h-56 overflow-y-auto"
+                >
+                  {error}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setEmitModalState('idle')}
+                  className="btn-primary w-full text-sm"
+                >
+                  Entendi, revisar dados
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Dialog: Cadastro rápido de cliente */}
       <NativeDialog

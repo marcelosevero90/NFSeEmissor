@@ -53,7 +53,10 @@ export function buildDpsId(input: {
   return `DPS${cLocEmi}2${cnpj}${serie}${nDPS}`;
 }
 
-export function buildDpsXml(data: Omit<NfseXmlData, 'chaveAcesso' | 'codigoVerificacao'>): {
+export function buildDpsXml(
+  data: Omit<NfseXmlData, 'chaveAcesso' | 'codigoVerificacao'>,
+  versao: '1.01' | '1.02' = '1.01'
+): {
   idDps: string;
   xml: string;
 } {
@@ -172,7 +175,7 @@ export function buildDpsXml(data: Omit<NfseXmlData, 'chaveAcesso' | 'codigoVerif
     : '';
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">
+<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}">
   <infDPS Id="${idDps}">
     <tpAmb>${tpAmb}</tpAmb>
     <dhEmi>${dhEmi}</dhEmi>
@@ -357,19 +360,30 @@ export async function emitirNfseNacional(
     );
   }
 
-  const { idDps, xml } = buildDpsXml(payload);
-  const signedXml = signXmlEnveloped(xml, 'infDPS', cert);
-  const dpsXmlGZipB64 = zlib.gzipSync(Buffer.from(signedXml, 'utf8')).toString('base64');
-
   const url = `${getSefinBaseUrl(payload.ambiente)}/nfse`;
-  const res = await mtlsRequest({
-    url,
-    method: 'POST',
-    cert,
-    bodyJson: { dpsXmlGZipB64 },
-  });
 
-  const text = res.body.toString('utf8');
+  const transmit = async (versao: '1.01' | '1.02') => {
+    const { idDps, xml } = buildDpsXml(payload, versao);
+    const signedXml = signXmlEnveloped(xml, 'infDPS', cert);
+    const dpsXmlGZipB64 = zlib.gzipSync(Buffer.from(signedXml, 'utf8')).toString('base64');
+    const res = await mtlsRequest({
+      url,
+      method: 'POST',
+      cert,
+      bodyJson: { dpsXmlGZipB64 },
+    });
+    return { idDps, res, text: res.body.toString('utf8') };
+  };
+
+  let attempt = await transmit('1.01');
+  if (
+    attempt.res.statusCode === 400 &&
+    /TVerNFSe|'versao' attribute is invalid/i.test(attempt.text)
+  ) {
+    attempt = await transmit('1.02');
+  }
+
+  const { idDps, res, text } = attempt;
   if (res.statusCode < 200 || res.statusCode >= 300) {
     throw new Error(
       `Rejeição Sefin Nacional (HTTP ${res.statusCode}): ${extractSefinErrors(text)}`
@@ -417,8 +431,11 @@ export async function cancelarNfseNacional(input: {
   const dhEvento = formatDhEmiBrt(new Date());
   const xMotivo = input.motivo.trim().slice(0, 255).padEnd(15, '.');
 
-  const pedXml = `<?xml version="1.0" encoding="UTF-8"?>
-<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">
+  const url = `${getSefinBaseUrl(input.ambiente)}/nfse/${chNFSe}/eventos`;
+
+  const transmitCancel = async (versao: '1.01' | '1.02') => {
+    const pedXml = `<?xml version="1.0" encoding="UTF-8"?>
+<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}">
   <infPedReg Id="${idPre}">
     <tpAmb>${tpAmb}</tpAmb>
     <verAplic>SeloNFS_1.0</verAplic>
@@ -433,20 +450,29 @@ export async function cancelarNfseNacional(input: {
   </infPedReg>
 </pedRegEvento>`;
 
-  const signedXml = signXmlEnveloped(pedXml, 'infPedReg', cert);
-  const pedidoRegistroEventoXmlGZipB64 = zlib
-    .gzipSync(Buffer.from(signedXml, 'utf8'))
-    .toString('base64');
+    const signedXml = signXmlEnveloped(pedXml, 'infPedReg', cert);
+    const pedidoRegistroEventoXmlGZipB64 = zlib
+      .gzipSync(Buffer.from(signedXml, 'utf8'))
+      .toString('base64');
 
-  const url = `${getSefinBaseUrl(input.ambiente)}/nfse/${chNFSe}/eventos`;
-  const res = await mtlsRequest({
-    url,
-    method: 'POST',
-    cert,
-    bodyJson: { pedidoRegistroEventoXmlGZipB64 },
-  });
+    const res = await mtlsRequest({
+      url,
+      method: 'POST',
+      cert,
+      bodyJson: { pedidoRegistroEventoXmlGZipB64 },
+    });
+    return { res, text: res.body.toString('utf8') };
+  };
 
-  const text = res.body.toString('utf8');
+  let cancelAttempt = await transmitCancel('1.01');
+  if (
+    cancelAttempt.res.statusCode === 400 &&
+    /TVerNFSe|'versao' attribute is invalid/i.test(cancelAttempt.text)
+  ) {
+    cancelAttempt = await transmitCancel('1.02');
+  }
+
+  const { res, text } = cancelAttempt;
   if (res.statusCode < 200 || res.statusCode >= 300) {
     throw new Error(
       `Falha ao cancelar na Sefin Nacional (HTTP ${res.statusCode}): ${extractSefinErrors(text)}`
