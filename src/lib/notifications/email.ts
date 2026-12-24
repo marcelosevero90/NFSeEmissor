@@ -21,7 +21,11 @@ export function getEmailProvider(): 'resend' | 'smtp' | 'dev_log' {
 }
 
 function getFromAddress(): string {
-  return process.env.EMAIL_FROM?.trim() || 'Selo NFS <nao-responda@selonfs.com.br>';
+  const configured = process.env.EMAIL_FROM?.trim();
+  if (configured) return configured;
+  const smtpUser = process.env.SMTP_USER?.trim();
+  if (smtpUser) return `Selo NFS <${smtpUser}>`;
+  return 'Selo NFS <nao-responda@selonfs.com.br>';
 }
 
 export async function sendEmail(input: {
