@@ -17,6 +17,7 @@ import {
   FilePlus2,
   QrCode,
   Copy,
+  X,
 } from 'lucide-react';
 import {
   formatBRL,
@@ -115,7 +116,38 @@ export function EmitirClient(props: {
   const initialAutoObs = initialCustObj?.observacaoPadraoNf?.trim() || props.defaultObservacao.trim() || '';
 
   const [customerId, setCustomerId] = useState(initialCustId);
+  const [customerFilter, setCustomerFilter] = useState('');
   const [obsTouched, setObsTouched] = useState(Boolean(props.repeatData));
+
+  function selectCustomer(newId: string) {
+    setCustomerId(newId);
+    if (!obsTouched) {
+      const nextCust = customers.find((c) => c.id === newId);
+      setInformacoesComplementares(
+        nextCust?.observacaoPadraoNf?.trim() || props.defaultObservacao.trim() || ''
+      );
+    }
+  }
+
+  const filteredCustomers = useMemo(() => {
+    const raw = customerFilter.trim();
+    if (!raw) return customers;
+    const norm = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    const q = norm(raw);
+    const digits = onlyDigits(raw);
+    return customers.filter((c) => {
+      if (norm(c.nome).includes(q)) return true;
+      if (digits && c.documento.includes(digits)) return true;
+      if (c.cidade && norm(c.cidade).includes(q)) return true;
+      if (c.uf && norm(c.uf).includes(q)) return true;
+      if (c.email && norm(c.email).includes(q)) return true;
+      return false;
+    });
+  }, [customers, customerFilter]);
   const [servicePresetId, setServicePresetId] = useState(props.repeatData ? '' : firstSvc?.id || '');
   const [codigoLc116, setCodigoLc116] = useState(
     props.repeatData ? props.repeatData.codigoLc116 : firstSvc?.codigoLc116 || '17.01'
@@ -325,6 +357,7 @@ export function EmitirClient(props: {
       const created = d.customer as CustomerOption;
       setCustomers((prev) => [created, ...prev]);
       setCustomerId(created.id);
+      setCustomerFilter('');
       setNewCustomerOpen(false);
       setQc({
         tipoPessoa: 'PJ',
@@ -486,21 +519,127 @@ export function EmitirClient(props: {
             </div>
           ) : (
             <>
+              <div className="relative">
+                <label htmlFor="emit-customer-filter" className="visually-hidden">
+                  Filtrar cliente por nome, CNPJ/CPF ou cidade
+                </label>
+                <Search
+                  className="w-4 h-4 text-[#6e7582] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="emit-customer-filter"
+                  type="search"
+                  value={customerFilter}
+                  onChange={(e) => setCustomerFilter(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && customerFilter.trim()) {
+                      e.preventDefault();
+                      if (filteredCustomers.length === 1) {
+                        selectCustomer(filteredCustomers[0].id);
+                        setCustomerFilter('');
+                      }
+                    }
+                  }}
+                  placeholder="Filtrar cliente por nome, CNPJ/CPF ou cidade..."
+                  className="input-field pl-10 pr-9 min-h-[42px] text-sm"
+                />
+                {customerFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomerFilter('')}
+                    aria-label="Limpar filtro de cliente"
+                    className="p-1 rounded text-[#6e7582] hover:text-[#14181f] hover:bg-[#f1efe8] absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {customerFilter.trim() && (
+                <div className="space-y-1.5">
+                  {filteredCustomers.length > 0 ? (
+                    <>
+                      <p className="text-[11px] font-medium text-[#6e7582]">
+                        {filteredCustomers.length}{' '}
+                        {filteredCustomers.length === 1
+                          ? 'cliente encontrado — toque para selecionar'
+                          : 'clientes encontrados — toque para selecionar'}
+                      </p>
+                      <div className="max-h-48 overflow-y-auto divide-y divide-[#e4e1d8] border border-[#dcd7cb] rounded-lg bg-white">
+                        {filteredCustomers.map((c) => {
+                          const isSelected = c.id === customerId;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                selectCustomer(c.id);
+                                setCustomerFilter('');
+                              }}
+                              className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                isSelected ? 'bg-[#ecf6f2]' : 'hover:bg-[#faf9f5]'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-[#14181f] truncate">
+                                  {c.nome}
+                                </p>
+                                <p className="text-xs font-mono text-[#6e7582] truncate">
+                                  {formatDocument(c.documento)}
+                                  {c.cidade ? ` • ${c.cidade}/${c.uf}` : ''}
+                                </p>
+                              </div>
+                              {isSelected && (
+                                <Check
+                                  className="w-4 h-4 text-[#0f6e56] shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="p-3 rounded-lg bg-[#faf9f5] border border-dashed border-[#cfc9bc] flex flex-wrap items-center justify-between gap-2 text-xs text-[#525866]">
+                      <span>
+                        Nenhum cliente encontrado para{' '}
+                        <strong>&ldquo;{customerFilter.trim()}&rdquo;</strong>.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const term = customerFilter.trim();
+                          const digits = onlyDigits(term);
+                          if (digits && !/[a-zA-Z]/.test(term)) {
+                            const isPf = digits.length <= 11;
+                            setQc((p) => ({
+                              ...p,
+                              tipoPessoa: isPf ? 'PF' : 'PJ',
+                              documento: isPf ? formatCpf(digits) : formatCnpj(digits),
+                            }));
+                            if (digits.length === 14) lookupQuickCnpj(digits);
+                          } else {
+                            setQc((p) => ({ ...p, nome: term }));
+                          }
+                          setNewCustomerOpen(true);
+                        }}
+                        className="font-semibold text-[#0f6e56] hover:underline cursor-pointer"
+                      >
+                        + Cadastrar agora
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <label htmlFor="emit-customer" className="visually-hidden">Selecione o cliente</label>
               <select
                 id="emit-customer"
                 required
                 value={customerId}
-                onChange={(e) => {
-                  const newId = e.target.value;
-                  setCustomerId(newId);
-                  if (!obsTouched) {
-                    const nextCust = customers.find((c) => c.id === newId);
-                    setInformacoesComplementares(
-                      nextCust?.observacaoPadraoNf?.trim() || props.defaultObservacao.trim() || ''
-                    );
-                  }
-                }}
+                onChange={(e) => selectCustomer(e.target.value)}
                 className="input-field"
               >
                 {customers.map((c) => (
