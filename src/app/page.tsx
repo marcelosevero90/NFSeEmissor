@@ -13,6 +13,9 @@ import {
   Repeat2,
   Headphones,
   Clock,
+  QrCode,
+  CalendarClock,
+  TrendingUp,
 } from 'lucide-react';
 import { getDb } from '@/db';
 import { plans } from '@/db/schema';
@@ -214,34 +217,34 @@ export default async function HomePage() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
               {
-                icon: SearchCheck,
-                title: 'Autopreenchimento CNPJ e CEP',
-                desc: 'Evita erro de digitação de razão social, código IBGE e endereço ao cadastrar empresas ou clientes.',
+                icon: QrCode,
+                title: 'Cobrança Pix junto da NFS-e',
+                desc: 'A nota já sai com QR Code e Pix Copia e Cola no valor líquido exato. O dinheiro cai direto na sua conta, sem taxa.',
+              },
+              {
+                icon: CalendarClock,
+                title: 'Notas recorrentes em 1 clique',
+                desc: 'Cadastre contratos fixos mensais, receba lembrete por e-mail e emita todas as notas do mês de uma só vez.',
               },
               {
                 icon: Smartphone,
-                title: 'Pronto para o celular',
-                desc: 'Instale na tela inicial como aplicativo (PWA). Emita no consultório, na obra ou em atendimento externo.',
+                title: 'App instalável no celular (PWA)',
+                desc: 'Instale na tela inicial do Android ou iPhone sem loja de aplicativos. Emita de qualquer lugar em segundos.',
               },
               {
-                icon: Repeat2,
-                title: 'Repetir última nota',
-                desc: 'Atende clientes mensais? Clique em repetir, confira o valor e emita a nota do novo mês em segundos.',
-              },
-              {
-                icon: MessageCircle,
-                title: 'WhatsApp e E-mail integrados',
-                desc: 'O cliente recebe o link da nota para abrir no celular, imprimir em PDF e baixar o XML oficial.',
+                icon: TrendingUp,
+                title: 'Termômetro anual MEI / Simples',
+                desc: 'Acompanhe no painel seu acumulado do ano e receba alerta visual ao se aproximar do teto ou faixa tributária.',
               },
               {
                 icon: HardDrive,
-                title: 'XML organizado no Google Drive',
-                desc: 'Pastas criadas automaticamente por CNPJ e mês (AAAA-MM), com pacote .zip pronto para o contador.',
+                title: 'Google Drive + Portal do Contador',
+                desc: 'XMLs organizados por CNPJ e mês, envio automático todo dia 1º e link exclusivo somente leitura para a contabilidade.',
               },
               {
-                icon: Building2,
-                title: 'Multi-empresa e LGPD',
-                desc: 'Alterne entre CNPJs no mesmo login, com criptografia AES-256 para certificados A1 e exportação LGPD.',
+                icon: ShieldCheck,
+                title: 'Certificado A1 monitorado e LGPD',
+                desc: 'Alertas automáticos antes de o Certificado A1 vencer, criptografia AES-256 e autopreenchimento por CNPJ/CEP.',
               },
             ].map((feat) => {
               const Icon = feat.icon;

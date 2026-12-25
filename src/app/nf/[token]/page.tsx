@@ -5,8 +5,10 @@ import { getDb } from '@/db';
 import { invoices, companies } from '@/db/schema';
 import { formatBRL, formatDateTimeBR, formatDocument, formatCnpj } from '@/lib/validators';
 import { buildNfseWhatsappMessage, buildWhatsappShareUrl } from '@/lib/notifications/whatsapp';
+import { generatePixQrDataUrl } from '@/lib/pix/brcode';
 import { StatusBadge } from '@/components/StatusBadge';
 import { PrintButton } from '@/components/PrintButton';
+import { PixPaymentCard } from '@/components/PixPaymentCard';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +35,8 @@ export default async function PublicInvoicePage({
   }
 
   const { invoice: inv, company } = row;
+  const activePixPayload = inv.status !== 'cancelada' ? inv.pixPayload : null;
+  const pixQrDataUrl = activePixPayload ? await generatePixQrDataUrl(activePixPayload) : null;
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, '') || '';
   const publicUrl = `${baseUrl}/nf/${inv.publicToken}`;
   const waMsg = buildNfseWhatsappMessage({
@@ -40,7 +44,9 @@ export default async function PublicInvoicePage({
     prestadorNome: company.nomeFantasia || company.razaoSocial,
     numero: inv.numero,
     valor: inv.valorServicos,
+    valorLiquido: inv.valorLiquido,
     publicUrl,
+    pixPayload: activePixPayload,
   });
   const waHref = buildWhatsappShareUrl(inv.tomadorWhatsapp, waMsg);
 
@@ -204,6 +210,17 @@ export default async function PublicInvoicePage({
               </p>
             </div>
           </section>
+
+          {activePixPayload && pixQrDataUrl && (
+            <PixPaymentCard
+              qrDataUrl={pixQrDataUrl}
+              brCode={activePixPayload}
+              valorLiquido={inv.valorLiquido}
+              titular={company.pixTitular || company.nomeFantasia || company.razaoSocial}
+              chave={inv.pixChave || company.pixChave}
+              numero={inv.numero}
+            />
+          )}
 
           {inv.informacoesComplementares && (
             <section>

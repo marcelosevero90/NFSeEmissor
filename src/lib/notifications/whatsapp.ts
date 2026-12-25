@@ -28,16 +28,29 @@ export function buildNfseWhatsappMessage(input: {
   prestadorNome: string;
   numero: number;
   valor: number;
+  valorLiquido?: number;
   publicUrl: string;
+  pixPayload?: string | null;
 }): string {
-  return [
+  const lines = [
     `Olá, ${input.tomadorNome}!`,
     `Sua Nota Fiscal de Serviço (NFS-e nº ${input.numero}) emitida por *${input.prestadorNome}* já está disponível.`,
     `Valor: *${formatBRL(input.valor)}*`,
-    ``,
-    `Acesse, imprima em PDF ou baixe o XML pelo link:`,
-    input.publicUrl,
-  ].join('\n');
+  ];
+  if (input.pixPayload) {
+    lines.push(
+      ``,
+      `Valor líquido para Pix: *${formatBRL(input.valorLiquido ?? input.valor)}*`,
+      `Acesse a nota, PDF, XML e QR Code Pix pelo link:`,
+      input.publicUrl,
+      ``,
+      `Pix Copia e Cola:`,
+      input.pixPayload
+    );
+  } else {
+    lines.push(``, `Acesse, imprima em PDF ou baixe o XML pelo link:`, input.publicUrl);
+  }
+  return lines.join('\n');
 }
 
 export function buildWhatsappShareUrl(phone: string | null | undefined, message: string): string {

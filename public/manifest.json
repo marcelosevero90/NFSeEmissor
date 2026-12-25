@@ -1,9 +1,12 @@
 {
+  "id": "/",
   "name": "Selo NFS — Emissor de NFS-e",
   "short_name": "Selo NFS",
-  "description": "Emita NFS-e pelo celular em segundos, com envio no WhatsApp, e-mail, XML no Google Drive e conformidade LGPD.",
+  "description": "Emita NFS-e pelo celular em segundos, com Pix, envio no WhatsApp, e-mail, XML no Google Drive e conformidade LGPD.",
   "start_url": "/app",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#F7F6F2",
   "theme_color": "#0F6E56",
   "lang": "pt-BR",

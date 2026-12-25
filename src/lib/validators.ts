@@ -184,6 +184,12 @@ export const customerSchema = z.object({
   uf: z.string().trim().max(2).optional().nullable(),
   codIbge: z.string().trim().optional().nullable(),
   observacoes: z.string().trim().optional().nullable(),
+  observacaoPadraoNf: z
+    .string()
+    .trim()
+    .max(2000, 'Observação padrão deve ter no máximo 2.000 caracteres.')
+    .optional()
+    .nullable(),
 }).superRefine((val, ctx) => {
   if (val.tipoPessoa === 'PF' && !isValidCpf(val.documento)) {
     ctx.addIssue({ code: 'custom', path: ['documento'], message: 'CPF inválido.' });
@@ -231,6 +237,35 @@ export const emitInvoiceSchema = z.object({
   aliquotaCsll: z.coerce.number().min(0).max(10).default(0),
   aliquotaInss: z.coerce.number().min(0).max(20).default(0),
   competencia: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  incluirPix: z.boolean().default(false),
   enviarEmail: z.boolean().default(false),
   enviarWhatsapp: z.boolean().default(false),
+});
+
+export const recurringInvoiceSchema = z.object({
+  titulo: z.string().trim().min(2, 'Informe um título para a recorrência.'),
+  customerId: z.string().min(1, 'Selecione o cliente.'),
+  servicePresetId: z.string().optional().nullable(),
+  diaEmissao: z.coerce.number().int().min(1).max(28).default(5),
+  codigoLc116: z.string().trim().min(2, 'Informe o código LC 116.'),
+  codigoNbs: z.string().trim().optional().nullable(),
+  discriminacao: z.string().trim().min(5, 'Descreva o serviço prestado.'),
+  informacoesComplementares: z
+    .string()
+    .trim()
+    .max(2000, 'Informações complementares deve ter no máximo 2.000 caracteres.')
+    .optional()
+    .nullable(),
+  valorServicos: z.coerce.number().positive('O valor precisa ser maior que zero.'),
+  aliquotaIss: z.coerce.number().min(0).max(5).default(2),
+  issRetido: z.boolean().default(false),
+  aliquotaIr: z.coerce.number().min(0).max(20).default(0),
+  aliquotaPis: z.coerce.number().min(0).max(10).default(0),
+  aliquotaCofins: z.coerce.number().min(0).max(10).default(0),
+  aliquotaCsll: z.coerce.number().min(0).max(10).default(0),
+  aliquotaInss: z.coerce.number().min(0).max(20).default(0),
+  incluirPix: z.boolean().default(true),
+  enviarEmail: z.boolean().default(true),
+  enviarWhatsapp: z.boolean().default(true),
+  ativo: z.boolean().default(true),
 });

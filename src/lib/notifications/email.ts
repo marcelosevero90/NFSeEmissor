@@ -167,9 +167,19 @@ export function buildInvoiceEmailHtml(input: {
   prestadorNome: string;
   numero: number;
   valorFormatado: string;
+  valorLiquidoFormatado?: string;
   discriminacao: string;
   publicUrl: string;
+  pixPayload?: string | null;
 }): string {
+  const pixBlock = input.pixPayload
+    ? `<div style="margin:20px 0;padding:16px;background:#ECF6F2;border:1px solid #BDDED3;border-radius:8px;">
+         <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#0F6E56;text-transform:uppercase;letter-spacing:0.04em;">Pagamento via Pix</p>
+         <p style="margin:0 0 10px;font-size:13px;color:#374151;">Valor líquido: <strong>${input.valorLiquidoFormatado || input.valorFormatado}</strong> — abra o link abaixo para escanear o QR Code ou copie o código:</p>
+         <div style="background:#FFFFFF;border:1px solid #D5D0C5;border-radius:6px;padding:10px;font-family:monospace;font-size:11px;line-height:1.4;color:#14181F;word-break:break-all;">${input.pixPayload}</div>
+       </div>`
+    : '';
+
   return wrapEmailLayout(
     `NFS-e nº ${input.numero} emitida`,
     `<p style="font-size:15px;line-height:1.6;color:#374151;margin:0 0 16px;">Olá, <strong>${input.tomadorNome}</strong>. A empresa <strong>${input.prestadorNome}</strong> emitiu uma Nota Fiscal de Serviço eletrônica para você.</p>
@@ -186,7 +196,8 @@ export function buildInvoiceEmailHtml(input: {
          <td colspan="2" style="padding:14px 16px;border-top:1px solid #E4E1D8;font-size:13px;color:#374151;">${input.discriminacao}</td>
        </tr>
      </table>
-     <a href="${input.publicUrl}" style="display:inline-block;background:#0F6E56;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">Visualizar nota e imprimir PDF</a>
+     ${pixBlock}
+     <a href="${input.publicUrl}" style="display:inline-block;background:#0F6E56;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">Visualizar nota${input.pixPayload ? ', QR Code Pix' : ''} e imprimir PDF</a>
      <p style="font-size:13px;color:#6B7280;margin:16px 0 0;">O PDF (DANFSE) e o arquivo XML fiscal também estão anexados a este e-mail.</p>`
   );
 }
@@ -196,10 +207,12 @@ export function buildInvoiceEmailText(input: {
   prestadorNome: string;
   numero: number;
   valorFormatado: string;
+  valorLiquidoFormatado?: string;
   discriminacao: string;
   publicUrl: string;
+  pixPayload?: string | null;
 }): string {
-  return [
+  const lines = [
     `Olá, ${input.tomadorNome}.`,
     '',
     `A empresa ${input.prestadorNome} emitiu a Nota Fiscal de Serviço eletrônica nº ${input.numero} para você.`,
@@ -207,10 +220,77 @@ export function buildInvoiceEmailText(input: {
     `Valor dos serviços: ${input.valorFormatado}`,
     `Descrição: ${input.discriminacao}`,
     '',
-    `Visualizar nota e imprimir PDF: ${input.publicUrl}`,
+  ];
+  if (input.pixPayload) {
+    lines.push(
+      `--- PAGAMENTO VIA PIX (${input.valorLiquidoFormatado || input.valorFormatado}) ---`,
+      'Pix Copia e Cola:',
+      input.pixPayload,
+      ''
+    );
+  }
+  lines.push(
+    `Visualizar nota${input.pixPayload ? ', QR Code Pix' : ''} e imprimir PDF: ${input.publicUrl}`,
     '',
     'O PDF (DANFSE) e o arquivo XML fiscal seguem anexados a este e-mail.',
     '',
-    'Enviado via Selo NFS.',
-  ].join('\n');
+    'Enviado via Selo NFS.'
+  );
+  return lines.join('\n');
+}
+
+export function buildCertExpiryEmailHtml(input: {
+  empresaNome: string;
+  cnpj: string;
+  validUntilBR: string;
+  daysRemaining: number;
+  settingsUrl: string;
+}): string {
+  const expired = input.daysRemaining <= 0;
+  const heading = expired
+    ? 'Seu Certificado Digital A1 venceu'
+    : `Seu Certificado Digital A1 vence em ${input.daysRemaining} ${input.daysRemaining === 1 ? 'dia' : 'dias'}`;
+  const accent = expired ? '#B42318' : '#9A5B00';
+  const bg = expired ? '#FEF3F2' : '#FEF6E7';
+  const border = expired ? '#F5CCC8' : '#F3D9A8';
+
+  return wrapEmailLayout(
+    heading,
+    `<p style="font-size:15px;line-height:1.6;color:#374151;margin:0 0 16px;">Atenção para a empresa <strong>${input.empresaNome}</strong> (CNPJ ${input.cnpj}):</p>
+     <div style="background:${bg};border:1px solid ${border};border-radius:8px;padding:14px 16px;margin:0 0 20px;color:${accent};font-size:14px;">
+       Data de vencimento registrada: <strong>${input.validUntilBR}</strong>.<br />
+       ${expired ? 'A emissão de notas fiscais está interrompida até o envio de um novo arquivo .pfx válido.' : 'Renove e atualize o arquivo .pfx com antecedência para não interromper sua emissão de NFS-e.'}
+     </div>
+     <a href="${input.settingsUrl}" style="display:inline-block;background:#0F6E56;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">Atualizar Certificado em Ajustes</a>`
+  );
+}
+
+export function buildRecurringReminderEmailHtml(input: {
+  empresaNome: string;
+  competencia: string;
+  items: Array<{ titulo: string; valorFormatado: string }>;
+  recorrentesUrl: string;
+}): string {
+  const rowsHtml = input.items
+    .map(
+      (item) =>
+        `<tr>
+           <td style="padding:10px 14px;border-top:1px solid #E4E1D8;font-size:13px;color:#14181F;">${item.titulo}</td>
+           <td style="padding:10px 14px;border-top:1px solid #E4E1D8;font-size:13px;font-weight:700;text-align:right;font-family:monospace;color:#0F6E56;">${item.valorFormatado}</td>
+         </tr>`
+    )
+    .join('');
+
+  return wrapEmailLayout(
+    `${input.items.length} ${input.items.length === 1 ? 'nota recorrente pronta' : 'notas recorrentes prontas'} em ${input.competencia}`,
+    `<p style="font-size:15px;line-height:1.6;color:#374151;margin:0 0 16px;">Olá! A empresa <strong>${input.empresaNome}</strong> tem contratos mensais prontos para emissão nesta competência:</p>
+     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#FAF9F5;border:1px solid #E4E1D8;border-radius:8px;margin:0 0 20px;">
+       <tr>
+         <th style="padding:10px 14px;text-align:left;font-size:11px;text-transform:uppercase;color:#6E7582;">Contrato</th>
+         <th style="padding:10px 14px;text-align:right;font-size:11px;text-transform:uppercase;color:#6E7582;">Valor</th>
+       </tr>
+       ${rowsHtml}
+     </table>
+     <a href="${input.recorrentesUrl}" style="display:inline-block;background:#0F6E56;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">Revisar e emitir em 1 clique</a>`
+  );
 }

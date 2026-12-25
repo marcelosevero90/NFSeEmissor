@@ -45,6 +45,7 @@ export async function PATCH(
       uf: d.uf?.toUpperCase() || null,
       codIbge: d.codIbge || null,
       observacoes: d.observacoes || null,
+      observacaoPadraoNf: d.observacaoPadraoNf || null,
       updatedAt: new Date(),
     })
     .where(and(eq(customers.id, id), eq(customers.companyId, ctx.activeCompany.id)))

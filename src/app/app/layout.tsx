@@ -10,6 +10,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     redirect('/login');
   }
 
+  const certDaysRemaining = ctx.activeCompany.certificadoValidade
+    ? Math.ceil(
+        (new Date(ctx.activeCompany.certificadoValidade).getTime() - Date.now()) /
+          (1000 * 60 * 60 * 24)
+      )
+    : null;
+
   return (
     <AppShell
       context={{
@@ -38,6 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           nomeFantasia: ctx.activeCompany.nomeFantasia,
           ambienteFiscal: ctx.activeCompany.ambienteFiscal,
           blocked: Boolean(ctx.activeCompany.blockedAt),
+          certDaysRemaining,
         },
         subscription: ctx.subscription
           ? {

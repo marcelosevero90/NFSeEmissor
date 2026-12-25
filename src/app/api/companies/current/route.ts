@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { companies } from '@/db/schema';
 import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
-import { encryptSecret } from '@/lib/crypto';
+import { encryptSecret, randomToken } from '@/lib/crypto';
 import { onlyDigits } from '@/lib/validators';
 import { parsePfxCertificate } from '@/lib/fiscal/cert';
 
@@ -49,12 +49,34 @@ export async function PATCH(req: Request) {
       ['serieRps', 'serieRps'],
       ['ambienteFiscal', 'ambienteFiscal'],
       ['contadorEmail', 'contadorEmail'],
+      ['pixTipoChave', 'pixTipoChave'],
+      ['pixChave', 'pixChave'],
+      ['pixTitular', 'pixTitular'],
+      ['observacaoPadrao', 'observacaoPadrao'],
     ];
     for (const [inputKey, colKey] of strFields) {
       if (inputKey in body) {
         const val = String(body[inputKey] ?? '').trim();
         updates[colKey] = val === '' ? null : inputKey === 'uf' ? val.toUpperCase().slice(0, 2) : val;
       }
+    }
+
+    if ('pixIncluirPadrao' in body) updates.pixIncluirPadrao = Boolean(body.pixIncluirPadrao);
+    if ('contadorAutoEnviar' in body) updates.contadorAutoEnviar = Boolean(body.contadorAutoEnviar);
+    if ('limiteAnualCustom' in body) {
+      const raw = body.limiteAnualCustom;
+      if (raw === '' || raw === null || raw === undefined) {
+        updates.limiteAnualCustom = null;
+      } else {
+        const n = Number(raw);
+        updates.limiteAnualCustom = Number.isFinite(n) && n > 0 ? n : null;
+      }
+    }
+
+    let generatedContadorToken: string | null = null;
+    if (body.gerarContadorToken === true) {
+      generatedContadorToken = randomToken(20);
+      updates.contadorToken = generatedContadorToken;
     }
 
     if ('telefone' in body) updates.telefone = onlyDigits(String(body.telefone ?? '')) || null;
@@ -99,6 +121,7 @@ export async function PATCH(req: Request) {
       updates.certificadoNome = filename;
       updates.certificadoSenhaEnc = encryptSecret(certPass);
       updates.certificadoValidade = parsedCert.validUntil;
+      updates.certAlertaUltimoNivel = null;
       certInfo = {
         filename,
         subjectCn: parsedCert.subjectCn,
@@ -118,7 +141,11 @@ export async function PATCH(req: Request) {
       metadata: { fields: Object.keys(updates).filter((k) => !k.includes('Enc')) },
     });
 
-    return NextResponse.json({ ok: true, certificate: certInfo });
+    return NextResponse.json({
+      ok: true,
+      certificate: certInfo,
+      contadorToken: generatedContadorToken,
+    });
   } catch (err) {
     console.error('Erro em PATCH /api/companies/current:', err);
     return NextResponse.json({ error: 'Erro ao atualizar configurações da empresa.' }, { status: 500 });

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck, Lock, Download, Save, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ShieldCheck, Lock, Download, Save, CheckCircle2, AlertCircle, QrCode, Copy, Check, FileText, RefreshCw } from 'lucide-react';
 import { formatCnpj, formatPhone, formatDateTimeBR } from '@/lib/validators';
 
 export function ConfiguracoesClient(props: {
@@ -19,7 +19,15 @@ export function ConfiguracoesClient(props: {
     aliquotaIssPadrao: number;
     ambienteFiscal: string;
     contadorEmail: string;
+    contadorAutoEnviar: boolean;
+    contadorToken: string;
     whatsappPadrao: string;
+    pixTipoChave: string;
+    pixChave: string;
+    pixTitular: string;
+    pixIncluirPadrao: boolean;
+    observacaoPadrao: string;
+    limiteAnualCustom: number | null;
     certificadoNome: string | null;
     certificadoValidade: string | null;
     temCertificado: boolean;
@@ -39,6 +47,11 @@ export function ConfiguracoesClient(props: {
   const [certPassword, setCertPassword] = useState('');
   const [certFile, setCertFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  const [generatingLink, setGeneratingLink] = useState(false);
+  const [copiedContadorLink, setCopiedContadorLink] = useState(false);
+  const [limiteAnualStr, setLimiteAnualStr] = useState(
+    props.company.limiteAnualCustom ? String(props.company.limiteAnualCustom) : ''
+  );
   const [testingCert, setTestingCert] = useState(false);
   const [certTestResult, setCertTestResult] = useState<{
     tone: 'success' | 'warn' | 'error';
@@ -109,7 +122,14 @@ export function ConfiguracoesClient(props: {
         aliquotaIssPadrao: Number(form.aliquotaIssPadrao),
         ambienteFiscal: form.ambienteFiscal,
         contadorEmail: form.contadorEmail,
+        contadorAutoEnviar: form.contadorAutoEnviar,
         whatsappPadrao: form.whatsappPadrao,
+        pixTipoChave: form.pixTipoChave,
+        pixChave: form.pixChave,
+        pixTitular: form.pixTitular,
+        pixIncluirPadrao: form.pixIncluirPadrao,
+        observacaoPadrao: form.observacaoPadrao,
+        limiteAnualCustom: limiteAnualStr.trim() ? Number(limiteAnualStr.replace(',', '.')) : null,
       };
       if (certFile) {
         payload.certificadoPfxBase64 = await fileToBase64(certFile);
@@ -175,6 +195,35 @@ export function ConfiguracoesClient(props: {
     }
   }
 
+  async function handleGenerateContadorLink() {
+    setGeneratingLink(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/companies/current', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gerarContadorToken: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.contadorToken) {
+        setFeedback({ type: 'error', text: data.error || 'Erro ao gerar link do contador.' });
+        return;
+      }
+      setForm((p) => ({ ...p, contadorToken: data.contadorToken }));
+      const url = `${window.location.origin}/contador/${data.contadorToken}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopiedContadorLink(true);
+        window.setTimeout(() => setCopiedContadorLink(false), 3000);
+      } catch {
+        // segue apenas com exibição
+      }
+      setFeedback({ type: 'success', text: 'Novo link somente leitura do contador gerado!' });
+    } finally {
+      setGeneratingLink(false);
+    }
+  }
+
   function FeedbackBanner() {
     if (!feedback) return null;
     const isError = feedback.type === 'error';
@@ -230,8 +279,13 @@ export function ConfiguracoesClient(props: {
 
       <form onSubmit={handleSave} className="space-y-6">
         <section className="card p-5 sm:p-6 space-y-4">
-          <h2 className="text-base font-bold">Dados fiscais da empresa</h2>
-          <p className="text-xs font-mono text-[#525866]">CNPJ: {formatCnpj(form.cnpj)}</p>
+          <div>
+            <h2 className="text-base font-bold">Dados fiscais da empresa</h2>
+            <p className="text-xs text-[#525866] mt-0.5">
+              Editando ajustes exclusivos de: <strong>{form.nomeFantasia || form.razaoSocial}</strong> •{' '}
+              <span className="font-mono">{formatCnpj(form.cnpj)}</span>
+            </p>
+          </div>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="cfg-razao" className="field-label">Razão social</label>
@@ -279,8 +333,187 @@ export function ConfiguracoesClient(props: {
           </div>
           <div>
             <label htmlFor="cfg-cont" className="field-label">E-mail da contabilidade</label>
-            <span className="field-hint">Usado no botão &ldquo;Enviar ao contador&rdquo; para disparar o ZIP mensal de XMLs.</span>
+            <span className="field-hint">Usado no botão &ldquo;Enviar ao contador&rdquo; e no envio automático mensal.</span>
             <input id="cfg-cont" type="email" value={form.contadorEmail} onChange={(e) => setForm((p) => ({ ...p, contadorEmail: e.target.value }))} placeholder="fiscal@suacontabilidade.com.br" className="input-field" />
+          </div>
+          <div className="pt-2 border-t border-[#eeebe3] space-y-3">
+            <label className="inline-flex items-start gap-2.5 text-sm text-[#14181f] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.contadorAutoEnviar}
+                onChange={(e) => setForm((p) => ({ ...p, contadorAutoEnviar: e.target.checked }))}
+                className="w-4 h-4 mt-0.5 accent-[#0f6e56]"
+              />
+              <span>
+                <strong>Fechamento automático para o contador:</strong> enviar o ZIP mensal de XMLs + CSV todo dia 1º automaticamente.
+              </span>
+            </label>
+
+            <div className="p-3.5 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-[#14181f]">Portal somente leitura do contador</p>
+                  <p className="text-[11px] text-[#6e7582]">
+                    Compartilhe este link com sua contabilidade para baixar XMLs por mês sem precisar de login.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={generatingLink}
+                  onClick={handleGenerateContadorLink}
+                  className="btn-secondary min-h-[36px] px-3 text-xs"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${generatingLink ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  {form.contadorToken ? 'Gerar novo link' : 'Gerar link do contador'}
+                </button>
+              </div>
+              {form.contadorToken && (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <input
+                    readOnly
+                    aria-label="Link do portal do contador"
+                    value={
+                      typeof window !== 'undefined'
+                        ? `${window.location.origin}/contador/${form.contadorToken}`
+                        : `/contador/${form.contadorToken}`
+                    }
+                    className="input-field min-h-[38px] text-xs font-mono flex-1 bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url = `${window.location.origin}/contador/${form.contadorToken}`;
+                      await navigator.clipboard.writeText(url).catch(() => {});
+                      setCopiedContadorLink(true);
+                      window.setTimeout(() => setCopiedContadorLink(false), 3000);
+                    }}
+                    className="btn-secondary min-h-[38px] px-3 text-xs shrink-0"
+                  >
+                    {copiedContadorLink ? <Check className="w-3.5 h-3.5 text-[#0f6e56]" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedContadorLink ? 'Copiado!' : 'Copiar link'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Cobrança via Pix */}
+        <section className="card p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <QrCode className="w-5 h-5 text-[#0f6e56]" aria-hidden="true" />
+            <h2 className="text-base font-bold">Cobrança via Pix na NFS-e (opcional)</h2>
+          </div>
+          <p className="text-xs text-[#525866] leading-relaxed">
+            Gera <strong>QR Code e Pix Copia e Cola</strong> oficial do Banco Central no valor líquido da nota (o dinheiro cai direto na sua conta, sem taxas). Se a nota for cancelada, o Pix é ocultado automaticamente.
+          </p>
+          <div className="grid sm:grid-cols-12 gap-4">
+            <div className="sm:col-span-3">
+              <label htmlFor="cfg-pix-tipo" className="field-label">Tipo de chave</label>
+              <select
+                id="cfg-pix-tipo"
+                value={form.pixTipoChave}
+                onChange={(e) => setForm((p) => ({ ...p, pixTipoChave: e.target.value }))}
+                className="input-field"
+              >
+                <option value="cnpj">CNPJ</option>
+                <option value="cpf">CPF</option>
+                <option value="email">E-mail</option>
+                <option value="telefone">Telefone</option>
+                <option value="aleatoria">Chave aleatória</option>
+              </select>
+            </div>
+            <div className="sm:col-span-5">
+              <label htmlFor="cfg-pix-chave" className="field-label">Chave Pix</label>
+              <input
+                id="cfg-pix-chave"
+                value={form.pixChave}
+                onChange={(e) => setForm((p) => ({ ...p, pixChave: e.target.value }))}
+                placeholder="Ex: 00.000.000/0001-00 ou email@empresa.com"
+                className="input-field font-mono text-sm"
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <label htmlFor="cfg-pix-titular" className="field-label">Nome do titular (recebedor)</label>
+              <input
+                id="cfg-pix-titular"
+                value={form.pixTitular}
+                onChange={(e) => setForm((p) => ({ ...p, pixTitular: e.target.value }))}
+                placeholder={form.nomeFantasia || form.razaoSocial}
+                className="input-field"
+              />
+            </div>
+          </div>
+          <label className="inline-flex items-center gap-2.5 text-sm text-[#14181f] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.pixIncluirPadrao}
+              onChange={(e) => setForm((p) => ({ ...p, pixIncluirPadrao: e.target.checked }))}
+              className="w-4 h-4 accent-[#0f6e56]"
+            />
+            Incluir Pix automaticamente nas novas notas emitidas
+          </label>
+        </section>
+
+        {/* Observações padrão e Termômetro anual */}
+        <section className="card p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <FileText className="w-5 h-5 text-[#0f6e56]" aria-hidden="true" />
+            <h2 className="text-base font-bold">Observações padrão e meta anual</h2>
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <label htmlFor="cfg-obs" className="field-label mb-0">
+                Texto padrão de Informações Complementares
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((p) => ({
+                    ...p,
+                    observacaoPadrao: [
+                      p.observacaoPadrao.trim(),
+                      'Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: 13,45%; Estaduais: 0,00%; Municipais: 3,31%.',
+                    ]
+                      .filter(Boolean)
+                      .join('\n'),
+                  }))
+                }
+                className="text-xs font-semibold text-[#0f6e56] hover:underline cursor-pointer"
+              >
+                + Inserir modelo Lei 12.741/2012
+              </button>
+            </div>
+            <span className="field-hint">
+              Já vem preenchido automaticamente em toda nova nota (se o cliente tiver uma observação própria, ela tem prioridade).
+            </span>
+            <textarea
+              id="cfg-obs"
+              rows={3}
+              maxLength={2000}
+              value={form.observacaoPadrao}
+              onChange={(e) => setForm((p) => ({ ...p, observacaoPadrao: e.target.value }))}
+              placeholder="Ex: Dados bancários, chave Pix ou aviso de tributos aproximados..."
+              className="input-field min-h-[84px]"
+            />
+          </div>
+          <div className="max-w-sm">
+            <label htmlFor="cfg-lim-anual" className="field-label">
+              Meta / limite anual no Termômetro (R$, opcional)
+            </label>
+            <span className="field-hint">
+              Deixe em branco para usar automaticamente R$ 81.000 (MEI) ou R$ 180.000 (1ª faixa do Simples).
+            </span>
+            <input
+              id="cfg-lim-anual"
+              type="number"
+              min="1"
+              step="100"
+              value={limiteAnualStr}
+              onChange={(e) => setLimiteAnualStr(e.target.value)}
+              placeholder="Automático pelo regime tributário"
+              className="input-field font-mono tabular"
+            />
           </div>
         </section>
 

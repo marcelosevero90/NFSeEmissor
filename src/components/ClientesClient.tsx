@@ -31,6 +31,7 @@ interface CustomerRow {
   cidade: string | null;
   uf: string | null;
   codIbge?: string | null;
+  observacaoPadraoNf?: string | null;
 }
 
 const EMPTY_FORM = {
@@ -49,6 +50,7 @@ const EMPTY_FORM = {
   cidade: '',
   uf: '',
   codIbge: '',
+  observacaoPadraoNf: '',
 };
 
 export function ClientesClient({ initialCustomers }: { initialCustomers: CustomerRow[] }) {
@@ -149,6 +151,7 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
       cidade: c.cidade ?? '',
       uf: c.uf ?? '',
       codIbge: c.codIbge ?? '',
+      observacaoPadraoNf: c.observacaoPadraoNf ?? '',
     });
     setError('');
     setOpen(true);
@@ -486,6 +489,24 @@ export function ClientesClient({ initialCustomers }: { initialCustomers: Custome
                 className="input-field uppercase"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="cli-obs-nf" className="field-label">
+              Observação padrão na NFS-e (opcional)
+            </label>
+            <span className="field-hint">
+              Se preenchida, já vem carregada automaticamente nas notas emitidas para este cliente (ex: nº do contrato ou pedido fixo).
+            </span>
+            <textarea
+              id="cli-obs-nf"
+              rows={2}
+              maxLength={2000}
+              value={form.observacaoPadraoNf}
+              onChange={(e) => setForm((p) => ({ ...p, observacaoPadraoNf: e.target.value }))}
+              placeholder="Ex: Contrato nº 2026/015 — Vencimento todo dia 10."
+              className="input-field min-h-[68px]"
+            />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

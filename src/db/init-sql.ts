@@ -61,8 +61,18 @@ CREATE TABLE IF NOT EXISTS companies (
   certificado_pfx_enc TEXT,
   certificado_senha_enc TEXT,
   certificado_validade TIMESTAMPTZ,
+  cert_alerta_ultimo_nivel INTEGER,
   contador_email TEXT,
+  contador_auto_enviar BOOLEAN NOT NULL DEFAULT FALSE,
+  contador_ultimo_envio_comp TEXT,
+  contador_token TEXT,
   whatsapp_padrao TEXT,
+  pix_tipo_chave TEXT,
+  pix_chave TEXT,
+  pix_titular TEXT,
+  pix_incluir_padrao BOOLEAN NOT NULL DEFAULT FALSE,
+  observacao_padrao TEXT,
+  limite_anual_custom DOUBLE PRECISION,
   lgpd_aceito_em TIMESTAMPTZ,
   lgpd_versao TEXT NOT NULL DEFAULT '2026.1',
   blocked_at TIMESTAMPTZ,
@@ -147,6 +157,7 @@ CREATE TABLE IF NOT EXISTS customers (
   uf TEXT,
   cod_ibge TEXT,
   observacoes TEXT,
+  observacao_padrao_nf TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -189,6 +200,9 @@ CREATE TABLE IF NOT EXISTS invoices (
   drive_file_id TEXT,
   drive_web_view_link TEXT,
   public_token TEXT NOT NULL UNIQUE,
+  pix_payload TEXT,
+  pix_chave TEXT,
+  pago_em TIMESTAMPTZ,
   whatsapp_enviado_em TIMESTAMPTZ,
   email_enviado_em TIMESTAMPTZ,
   emitido_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -241,8 +255,52 @@ CREATE TABLE IF NOT EXISTS municipal_convenio_cache (
   checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS recurring_invoices (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  service_preset_id TEXT,
+  titulo TEXT NOT NULL,
+  dia_emissao INTEGER NOT NULL DEFAULT 5,
+  codigo_lc116 TEXT NOT NULL,
+  codigo_nbs TEXT,
+  discriminacao TEXT NOT NULL,
+  informacoes_complementares TEXT,
+  valor_servicos DOUBLE PRECISION NOT NULL,
+  aliquota_iss DOUBLE PRECISION NOT NULL DEFAULT 2.0,
+  iss_retido BOOLEAN NOT NULL DEFAULT FALSE,
+  aliquota_ir DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_pis DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_cofins DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_csll DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_inss DOUBLE PRECISION NOT NULL DEFAULT 0,
+  incluir_pix BOOLEAN NOT NULL DEFAULT TRUE,
+  enviar_email BOOLEAN NOT NULL DEFAULT TRUE,
+  enviar_whatsapp BOOLEAN NOT NULL DEFAULT TRUE,
+  ativo BOOLEAN NOT NULL DEFAULT TRUE,
+  ultima_competencia_emitida TEXT,
+  ultimo_lembrete_comp TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS recurring_invoices_company_idx ON recurring_invoices(company_id);
+
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_super_admin BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS pix_tipo_chave TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS pix_chave TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS pix_titular TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS pix_incluir_padrao BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS observacao_padrao TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS contador_auto_enviar BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS contador_ultimo_envio_comp TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS contador_token TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS cert_alerta_ultimo_nivel INTEGER;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS limite_anual_custom DOUBLE PRECISION;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS observacao_padrao_nf TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS informacoes_complementares TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS pix_payload TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS pix_chave TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS pago_em TIMESTAMPTZ;
 `;

@@ -42,7 +42,15 @@ export default async function ConfiguracoesPage() {
           aliquotaIssPadrao: ctx.activeCompany.aliquotaIssPadrao,
           ambienteFiscal: ctx.activeCompany.ambienteFiscal,
           contadorEmail: ctx.activeCompany.contadorEmail ?? '',
+          contadorAutoEnviar: ctx.activeCompany.contadorAutoEnviar,
+          contadorToken: ctx.activeCompany.contadorToken ?? '',
           whatsappPadrao: ctx.activeCompany.whatsappPadrao ?? '',
+          pixTipoChave: ctx.activeCompany.pixTipoChave ?? 'cnpj',
+          pixChave: ctx.activeCompany.pixChave ?? '',
+          pixTitular: ctx.activeCompany.pixTitular ?? '',
+          pixIncluirPadrao: ctx.activeCompany.pixIncluirPadrao,
+          observacaoPadrao: ctx.activeCompany.observacaoPadrao ?? '',
+          limiteAnualCustom: ctx.activeCompany.limiteAnualCustom ?? null,
           certificadoNome: ctx.activeCompany.certificadoNome,
           certificadoValidade: ctx.activeCompany.certificadoValidade
             ? ctx.activeCompany.certificadoValidade.toISOString()

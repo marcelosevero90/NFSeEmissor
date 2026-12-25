@@ -21,9 +21,11 @@ import {
   Mail,
   Headphones,
   Archive,
+  CalendarClock,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { NativeDialog } from './NativeDialog';
+import { PwaInstallButton } from './PwaInstallButton';
 import { formatCnpj } from '@/lib/validators';
 import {
   SUPPORT_WHATSAPP_DISPLAY,
@@ -57,6 +59,7 @@ export interface AppShellContext {
     nomeFantasia: string | null;
     ambienteFiscal: string;
     blocked?: boolean;
+    certDaysRemaining?: number | null;
   };
   subscription: {
     planName: string;
@@ -72,6 +75,7 @@ export interface AppShellContext {
 const NAV_ITEMS = [
   { href: '/app', label: 'Painel', icon: LayoutDashboard },
   { href: '/app/emitir', label: 'Emitir', icon: FilePlus2 },
+  { href: '/app/recorrentes', label: 'Recorrentes', icon: CalendarClock },
   { href: '/app/clientes', label: 'Clientes', icon: Users },
   { href: '/app/servicos', label: 'Serviços', icon: BriefcaseBusiness },
   { href: '/app/empresas', label: 'Empresas', icon: Building2 },
@@ -241,6 +245,9 @@ export function AppShell({
                 Suporte
               </button>
             </div>
+            <div className="mt-1.5 empty:hidden">
+              <PwaInstallButton />
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -279,7 +286,7 @@ export function AppShell({
               aria-label="Trocar empresa ativa"
               value={context.activeCompany.id}
               onChange={(e) => handleSwitchCompany(e.target.value)}
-              className="flex-1 min-w-0 max-w-[130px] truncate text-xs font-medium bg-[#faf9f5] border border-[#dcd7cb] rounded-md px-2 py-1.5 text-[#14181f]"
+              className="flex-1 min-w-0 max-w-[116px] truncate text-xs font-medium bg-[#faf9f5] border border-[#dcd7cb] rounded-md px-2 py-1.5 text-[#14181f]"
             >
               {context.companies.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -287,6 +294,7 @@ export function AppShell({
                 </option>
               ))}
             </select>
+            <PwaInstallButton compact />
             <button
               type="button"
               onClick={() => setSupportOpen(true)}
@@ -358,6 +366,32 @@ export function AppShell({
             </Link>
           </div>
         ) : null}
+
+        {/* Alerta de vencimento do Certificado Digital A1 */}
+        {!context.isReadOnly &&
+          context.activeCompany.certDaysRemaining !== null &&
+          context.activeCompany.certDaysRemaining !== undefined &&
+          context.activeCompany.certDaysRemaining <= 30 && (
+            <div
+              className={`border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm ${
+                context.activeCompany.certDaysRemaining <= 0
+                  ? 'bg-[#fef3f2] border-[#f5ccc8] text-[#b42318]'
+                  : 'bg-[#fef6e7] border-[#f3d9a8] text-[#7a4700]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 font-medium">
+                <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+                {context.activeCompany.certDaysRemaining <= 0
+                  ? 'Seu Certificado Digital A1 venceu. Envie um novo arquivo .pfx para voltar a emitir.'
+                  : `Seu Certificado Digital A1 vence em ${context.activeCompany.certDaysRemaining} ${
+                      context.activeCompany.certDaysRemaining === 1 ? 'dia' : 'dias'
+                    }. Renove com antecedência para não parar sua emissão.`}
+              </span>
+              <Link href="/app/configuracoes" className="font-semibold underline whitespace-nowrap">
+                Atualizar certificado
+              </Link>
+            </div>
+          )}
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
           {children}

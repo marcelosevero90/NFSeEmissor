@@ -41,7 +41,9 @@ export async function POST(
     prestadorNome: ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial,
     numero: inv.numero,
     valor: inv.valorServicos,
+    valorLiquido: inv.valorLiquido,
     publicUrl,
+    pixPayload: inv.status !== 'cancelada' ? inv.pixPayload : null,
   });
 
   const waRes = await sendWhatsappInvoiceLink({

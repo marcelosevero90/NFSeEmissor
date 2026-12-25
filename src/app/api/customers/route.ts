@@ -73,6 +73,7 @@ export async function POST(req: Request) {
         uf: d.uf?.toUpperCase() || null,
         codIbge: d.codIbge || null,
         observacoes: d.observacoes || null,
+        observacaoPadraoNf: d.observacaoPadraoNf || null,
       })
       .returning();
 

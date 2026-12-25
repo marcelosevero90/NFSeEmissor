@@ -21,6 +21,10 @@ export const metadata: Metadata = {
   description:
     'Emita Notas Fiscais de Serviço em segundos pelo celular ou computador, com autopreenchimento por CNPJ/CEP, envio via WhatsApp e e-mail, guarda de XML no Google Drive e conformidade LGPD.',
   manifest: '/manifest.json',
+  icons: {
+    icon: '/icons/icon-192.svg',
+    apple: '/icons/icon-192.svg',
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',

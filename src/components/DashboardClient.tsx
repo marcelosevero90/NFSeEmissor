@@ -22,6 +22,9 @@ import {
   FileText,
   CreditCard,
   ShieldCheck,
+  CalendarClock,
+  TrendingUp,
+  BadgeCheck,
 } from 'lucide-react';
 import { formatBRL, formatDateBR, formatDocument } from '@/lib/validators';
 import { StatusBadge } from './StatusBadge';
@@ -45,6 +48,8 @@ export interface DashboardInvoice {
   valorLiquido: number;
   xmlStorageProvider: string;
   publicToken: string;
+  pixPayload?: string | null;
+  pagoEm?: string | null;
   emitidoEm: string;
 }
 
@@ -58,6 +63,13 @@ export function DashboardClient(props: {
   subscriptionStatus: string;
   ambienteFiscal: string;
   isReadOnly?: boolean;
+  pendingRecurringCount?: number;
+  annualStats?: {
+    year: string;
+    totalYear: number;
+    limitValue: number;
+    limitLabel: string;
+  };
   metrics: {
     faturamentoMes: number;
     issMes: number;
@@ -80,6 +92,28 @@ export function DashboardClient(props: {
     message?: string;
   }>({ state: 'idle' });
   const [sendingZip, setSendingZip] = useState(false);
+  const [paidOverrides, setPaidOverrides] = useState<Record<string, string | null>>({});
+
+  async function handleTogglePaid(inv: DashboardInvoice) {
+    const currentPaid =
+      inv.id in paidOverrides ? paidOverrides[inv.id] : (inv.pagoEm ?? null);
+    const nextPaid = !currentPaid;
+    try {
+      const res = await fetch(`/api/invoices/${inv.id}/payment-status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paid: nextPaid }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: d.error || 'Não foi possível atualizar o status de recebimento.' });
+        return;
+      }
+      setPaidOverrides((prev) => ({ ...prev, [inv.id]: d.pagoEm ?? null }));
+    } catch {
+      setFeedback({ type: 'error', text: 'Falha ao atualizar status de pagamento.' });
+    }
+  }
 
   useEffect(() => {
     if (cancelOverlay.state !== 'processing') return;
@@ -359,6 +393,62 @@ export function DashboardClient(props: {
         </div>
       </section>
 
+      {/* Lembrete de notas recorrentes prontas este mês */}
+      {!props.isReadOnly && (props.pendingRecurringCount ?? 0) > 0 && (
+        <section className="p-4 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <CalendarClock className="w-5 h-5 text-[#0f6e56] shrink-0" aria-hidden="true" />
+            <p className="text-sm text-[#14181f]">
+              Você tem{' '}
+              <strong>
+                {props.pendingRecurringCount}{' '}
+                {props.pendingRecurringCount === 1
+                  ? 'nota recorrente pronta'
+                  : 'notas recorrentes prontas'}
+              </strong>{' '}
+              para emitir em <span className="font-mono font-semibold">{props.competencia}</span>.
+            </p>
+          </div>
+          <Link href="/app/recorrentes" className="btn-primary min-h-[38px] px-4 text-xs sm:text-sm shrink-0">
+            Revisar e emitir
+          </Link>
+        </section>
+      )}
+
+      {/* Termômetro anual de faturamento */}
+      {props.annualStats && props.annualStats.limitValue > 0 && (() => {
+        const annualPct = Math.min(
+          100,
+          Math.round((props.annualStats.totalYear / props.annualStats.limitValue) * 100)
+        );
+        const barColor =
+          annualPct >= 90 ? 'bg-[#b42318]' : annualPct >= 75 ? 'bg-[#9a5b00]' : 'bg-[#0f6e56]';
+        return (
+          <section className="card p-4 sm:p-5 space-y-2.5" aria-label="Termômetro anual de faturamento">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#525866]">
+                <TrendingUp className="w-4 h-4 text-[#0f6e56]" aria-hidden="true" />
+                Termômetro anual ({props.annualStats.year}) — {props.annualStats.limitLabel}
+              </div>
+              <span className="font-mono text-xs font-semibold tabular text-[#14181f]">
+                {formatBRL(props.annualStats.totalYear)} / {formatBRL(props.annualStats.limitValue)} ({annualPct}%)
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-[#e4e1d8] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${barColor}`}
+                style={{ width: `${annualPct}%` }}
+              />
+            </div>
+            {annualPct >= 75 && (
+              <p className="text-xs text-[#7a4700]">
+                Atenção: você já atingiu <strong>{annualPct}%</strong> do limite de referência deste ano. Avalie com seu contador.
+              </p>
+            )}
+          </section>
+        );
+      })()}
+
       {/* Barra de fechamento mensal + busca */}
       <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <search className="relative flex-1 max-w-md">
@@ -468,7 +558,22 @@ export function DashboardClient(props: {
                       {formatBRL(inv.valorServicos)}
                     </td>
                     <td data-label="Status">
-                      <StatusBadge status={inv.status} />
+                      {(() => {
+                        const isPaid = Boolean(
+                          inv.id in paidOverrides ? paidOverrides[inv.id] : inv.pagoEm
+                        );
+                        return (
+                          <div className="flex flex-col items-end sm:items-start gap-1">
+                            <StatusBadge status={inv.status} />
+                            {isPaid && inv.status === 'autorizada' && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#0f6e56]">
+                                <BadgeCheck className="w-3 h-3" aria-hidden="true" />
+                                Recebida
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td data-label="XML">
                       <a
@@ -538,6 +643,25 @@ export function DashboardClient(props: {
                               <Copy className="w-4 h-4" aria-hidden="true" />
                               <span className="visually-hidden">Copiar NF #{inv.numero}</span>
                             </Link>
+                            {inv.status === 'autorizada' && (
+                              <button
+                                type="button"
+                                onClick={() => handleTogglePaid(inv)}
+                                title={
+                                  (inv.id in paidOverrides ? paidOverrides[inv.id] : inv.pagoEm)
+                                    ? 'Desmarcar recebimento'
+                                    : 'Marcar como recebida (Pix/pagamento)'
+                                }
+                                className={`p-2 rounded-lg border cursor-pointer ${
+                                  (inv.id in paidOverrides ? paidOverrides[inv.id] : inv.pagoEm)
+                                    ? 'border-[#0f6e56] bg-[#0f6e56] text-white'
+                                    : 'border-[#e4e1d8] text-[#525866] hover:bg-[#ecf6f2] hover:text-[#0f6e56]'
+                                }`}
+                              >
+                                <BadgeCheck className="w-4 h-4" aria-hidden="true" />
+                                <span className="visually-hidden">Marcar recebimento da nota #{inv.numero}</span>
+                              </button>
+                            )}
                             {inv.status === 'autorizada' && (
                               <button
                                 type="button"

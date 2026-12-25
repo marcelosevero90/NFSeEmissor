@@ -78,8 +78,18 @@ export const companies = pgTable(
     certificadoPfxEnc: text('certificado_pfx_enc'),
     certificadoSenhaEnc: text('certificado_senha_enc'),
     certificadoValidade: timestamp('certificado_validade', { withTimezone: true }),
+    certAlertaUltimoNivel: integer('cert_alerta_ultimo_nivel'),
     contadorEmail: text('contador_email'),
+    contadorAutoEnviar: boolean('contador_auto_enviar').notNull().default(false),
+    contadorUltimoEnvioComp: text('contador_ultimo_envio_comp'),
+    contadorToken: text('contador_token'),
     whatsappPadrao: text('whatsapp_padrao'),
+    pixTipoChave: text('pix_tipo_chave'),
+    pixChave: text('pix_chave'),
+    pixTitular: text('pix_titular'),
+    pixIncluirPadrao: boolean('pix_incluir_padrao').notNull().default(false),
+    observacaoPadrao: text('observacao_padrao'),
+    limiteAnualCustom: doublePrecision('limite_anual_custom'),
     lgpdAceitoEm: timestamp('lgpd_aceito_em', { withTimezone: true }),
     lgpdVersao: text('lgpd_versao').notNull().default('2026.1'),
     blockedAt: timestamp('blocked_at', { withTimezone: true }),
@@ -218,6 +228,7 @@ export const customers = pgTable(
     uf: text('uf'),
     codIbge: text('cod_ibge'),
     observacoes: text('observacoes'),
+    observacaoPadraoNf: text('observacao_padrao_nf'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -269,6 +280,9 @@ export const invoices = pgTable(
     driveFileId: text('drive_file_id'),
     driveWebViewLink: text('drive_web_view_link'),
     publicToken: text('public_token').notNull().unique(),
+    pixPayload: text('pix_payload'),
+    pixChave: text('pix_chave'),
+    pagoEm: timestamp('pago_em', { withTimezone: true }),
     whatsappEnviadoEm: timestamp('whatsapp_enviado_em', { withTimezone: true }),
     emailEnviadoEm: timestamp('email_enviado_em', { withTimezone: true }),
     emitidoEm: timestamp('emitido_em', { withTimezone: true }).defaultNow().notNull(),
@@ -298,6 +312,43 @@ export const auditLogs = pgTable(
     index('audit_logs_company_idx').on(table.companyId),
     index('audit_logs_user_idx').on(table.userId),
   ]
+);
+
+export const recurringInvoices = pgTable(
+  'recurring_invoices',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    servicePresetId: text('service_preset_id'),
+    titulo: text('titulo').notNull(),
+    diaEmissao: integer('dia_emissao').notNull().default(5),
+    codigoLc116: text('codigo_lc116').notNull(),
+    codigoNbs: text('codigo_nbs'),
+    discriminacao: text('discriminacao').notNull(),
+    informacoesComplementares: text('informacoes_complementares'),
+    valorServicos: doublePrecision('valor_servicos').notNull(),
+    aliquotaIss: doublePrecision('aliquota_iss').notNull().default(2.0),
+    issRetido: boolean('iss_retido').notNull().default(false),
+    aliquotaIr: doublePrecision('aliquota_ir').notNull().default(0),
+    aliquotaPis: doublePrecision('aliquota_pis').notNull().default(0),
+    aliquotaCofins: doublePrecision('aliquota_cofins').notNull().default(0),
+    aliquotaCsll: doublePrecision('aliquota_csll').notNull().default(0),
+    aliquotaInss: doublePrecision('aliquota_inss').notNull().default(0),
+    incluirPix: boolean('incluir_pix').notNull().default(true),
+    enviarEmail: boolean('enviar_email').notNull().default(true),
+    enviarWhatsapp: boolean('enviar_whatsapp').notNull().default(true),
+    ativo: boolean('ativo').notNull().default(true),
+    ultimaCompetenciaEmitida: text('ultima_competencia_emitida'),
+    ultimoLembreteComp: text('ultimo_lembrete_comp'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('recurring_invoices_company_idx').on(table.companyId)]
 );
 
 export const municipalConvenioCache = pgTable('municipal_convenio_cache', {

@@ -66,13 +66,16 @@ export async function POST(
     console.error('Aviso: falha ao anexar PDF DANFSE no e-mail:', pdfErr);
   }
 
+  const activePixPayload = inv.status !== 'cancelada' ? inv.pixPayload : null;
   const emailPayload = {
     tomadorNome: inv.tomadorNome,
     prestadorNome: ctx.activeCompany.nomeFantasia || ctx.activeCompany.razaoSocial,
     numero: inv.numero,
     valorFormatado: formatBRL(inv.valorServicos),
+    valorLiquidoFormatado: formatBRL(inv.valorLiquido),
     discriminacao: inv.discriminacao,
     publicUrl,
+    pixPayload: activePixPayload,
   };
 
   const emailRes = await sendEmail({

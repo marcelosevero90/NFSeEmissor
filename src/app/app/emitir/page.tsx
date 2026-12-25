@@ -30,6 +30,7 @@ export default async function EmitirPage({
         telefoneWhatsapp: customers.telefoneWhatsapp,
         cidade: customers.cidade,
         uf: customers.uf,
+        observacaoPadraoNf: customers.observacaoPadraoNf,
       })
       .from(customers)
       .where(eq(customers.companyId, ctx.activeCompany.id))
@@ -105,6 +106,12 @@ export default async function EmitirPage({
       }))}
       defaultAliquotaIss={ctx.activeCompany.aliquotaIssPadrao}
       regimeTributario={ctx.activeCompany.regimeTributario}
+      companyPix={{
+        configured: Boolean(ctx.activeCompany.pixChave?.trim()),
+        pixChave: ctx.activeCompany.pixChave ?? null,
+        pixIncluirPadrao: ctx.activeCompany.pixIncluirPadrao,
+      }}
+      defaultObservacao={ctx.activeCompany.observacaoPadrao ?? ''}
       preselectedCustomerId={repeatData?.customerId || sp.cliente || ''}
       repeatData={repeatData}
       usageThisMonth={ctx.usageThisMonth}

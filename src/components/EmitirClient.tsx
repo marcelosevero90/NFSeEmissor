@@ -15,6 +15,8 @@ import {
   ExternalLink,
   Download,
   FilePlus2,
+  QrCode,
+  Copy,
 } from 'lucide-react';
 import {
   formatBRL,
@@ -36,6 +38,7 @@ interface CustomerOption {
   telefoneWhatsapp: string | null;
   cidade: string | null;
   uf: string | null;
+  observacaoPadraoNf?: string | null;
 }
 
 interface ServiceOption {
@@ -62,6 +65,7 @@ interface EmittedSummary {
   valorServicos: number;
   valorLiquido: number;
   publicUrl: string;
+  pixPayload?: string | null;
   whatsappShareUrl: string;
   whatsappDispatched: boolean;
   emailDispatched: boolean;
@@ -73,6 +77,12 @@ export function EmitirClient(props: {
   services: ServiceOption[];
   defaultAliquotaIss: number;
   regimeTributario: string;
+  companyPix: {
+    configured: boolean;
+    pixChave: string | null;
+    pixIncluirPadrao: boolean;
+  };
+  defaultObservacao: string;
   preselectedCustomerId: string;
   repeatData: {
     customerId: string;
@@ -98,9 +108,12 @@ export function EmitirClient(props: {
   const isSimplesOrMei =
     props.regimeTributario === 'simples_nacional' || props.regimeTributario === 'mei';
   const firstSvc = props.services[0];
-  const [customerId, setCustomerId] = useState(
-    props.preselectedCustomerId || props.initialCustomers[0]?.id || ''
-  );
+  const initialCustId = props.preselectedCustomerId || props.initialCustomers[0]?.id || '';
+  const initialCustObj = props.initialCustomers.find((c) => c.id === initialCustId);
+  const initialAutoObs = initialCustObj?.observacaoPadraoNf?.trim() || props.defaultObservacao.trim() || '';
+
+  const [customerId, setCustomerId] = useState(initialCustId);
+  const [obsTouched, setObsTouched] = useState(Boolean(props.repeatData));
   const [servicePresetId, setServicePresetId] = useState(props.repeatData ? '' : firstSvc?.id || '');
   const [codigoLc116, setCodigoLc116] = useState(
     props.repeatData ? props.repeatData.codigoLc116 : firstSvc?.codigoLc116 || '17.01'
@@ -112,7 +125,7 @@ export function EmitirClient(props: {
     props.repeatData ? props.repeatData.discriminacao : firstSvc?.descricaoPadrao || ''
   );
   const [informacoesComplementares, setInformacoesComplementares] = useState(
-    props.repeatData ? (props.repeatData.informacoesComplementares ?? '') : ''
+    props.repeatData ? (props.repeatData.informacoesComplementares ?? '') : initialAutoObs
   );
   const [valorStr, setValorStr] = useState(
     props.repeatData
@@ -162,8 +175,12 @@ export function EmitirClient(props: {
   );
   const [showRetencoes, setShowRetencoes] = useState(true);
 
+  const [incluirPix, setIncluirPix] = useState(
+    props.companyPix.configured && props.companyPix.pixIncluirPadrao
+  );
   const [enviarEmail, setEnviarEmail] = useState(true);
   const [enviarWhatsapp, setEnviarWhatsapp] = useState(true);
+  const [pixCopied, setPixCopied] = useState(false);
 
   const [emitting, setEmitting] = useState(false);
   const [emitModalState, setEmitModalState] = useState<'idle' | 'processing' | 'error'>('idle');
@@ -361,6 +378,7 @@ export function EmitirClient(props: {
           aliquotaCofins,
           aliquotaCsll,
           aliquotaInss,
+          incluirPix: props.companyPix.configured && incluirPix,
           enviarEmail,
           enviarWhatsapp,
         }),
@@ -441,7 +459,16 @@ export function EmitirClient(props: {
                 id="emit-customer"
                 required
                 value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
+                onChange={(e) => {
+                  const newId = e.target.value;
+                  setCustomerId(newId);
+                  if (!obsTouched) {
+                    const nextCust = customers.find((c) => c.id === newId);
+                    setInformacoesComplementares(
+                      nextCust?.observacaoPadraoNf?.trim() || props.defaultObservacao.trim() || ''
+                    );
+                  }
+                }}
                 className="input-field"
               >
                 {customers.map((c) => (
@@ -550,7 +577,10 @@ export function EmitirClient(props: {
               maxLength={2000}
               rows={3}
               value={informacoesComplementares}
-              onChange={(e) => setInformacoesComplementares(e.target.value)}
+              onChange={(e) => {
+                setObsTouched(true);
+                setInformacoesComplementares(e.target.value);
+              }}
               placeholder="Ex: Dados bancários, nº do pedido/contrato ou observações exigidas pelo cliente..."
               className="input-field min-h-[78px]"
             />
@@ -624,7 +654,7 @@ export function EmitirClient(props: {
           <h2 className="text-sm font-bold uppercase tracking-wider text-[#525866]">
             3. Entrega ao cliente
           </h2>
-          <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-4">
             <label className="inline-flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
               <input
                 type="checkbox"
@@ -644,6 +674,33 @@ export function EmitirClient(props: {
               Preparar/enviar link por WhatsApp
             </label>
           </div>
+          {props.companyPix.configured ? (
+            <label className="inline-flex items-start gap-2.5 text-sm text-[#14181f] cursor-pointer pt-2 border-t border-[#eeebe3] w-full">
+              <input
+                type="checkbox"
+                checked={incluirPix}
+                onChange={(e) => setIncluirPix(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-[#0f6e56]"
+              />
+              <span>
+                <span className="font-semibold inline-flex items-center gap-1.5">
+                  <QrCode className="w-4 h-4 text-[#0f6e56]" aria-hidden="true" />
+                  Incluir Pix (QR Code + Copia e Cola) no valor líquido de {formatBRL(preview.liquido)}
+                </span>
+                <span className="block text-xs text-[#6e7582]">
+                  Chave: <span className="font-mono">{props.companyPix.pixChave}</span> — cai direto na sua conta.
+                </span>
+              </span>
+            </label>
+          ) : (
+            <p className="text-xs text-[#6e7582] pt-2 border-t border-[#eeebe3]">
+              Quer cobrar junto com a nota?{' '}
+              <Link href="/app/configuracoes" className="text-[#0f6e56] font-semibold hover:underline">
+                Cadastre sua chave Pix em Ajustes
+              </Link>{' '}
+              para gerar QR Code + Copia e Cola automaticamente.
+            </p>
+          )}
           {enviarEmail && (
             <p className="p-3 rounded-lg bg-[#fef6e7] border border-[#f3d9a8] text-xs text-[#7a4700] leading-relaxed">
               <strong>Dica:</strong> o e-mail pode cair na caixa de <strong>Spam / Lixo Eletrônico</strong> do destinatário — avise seu cliente para verificar lá caso não encontre na caixa de entrada.
@@ -988,6 +1045,27 @@ export function EmitirClient(props: {
                 {emitted.emailDispatched || emailResendMsg ? 'Reenviar e-mail' : 'Enviar por e-mail'}
               </button>
             </div>
+
+            {emitted.pixPayload && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(emitted.pixPayload!);
+                    setPixCopied(true);
+                    window.setTimeout(() => setPixCopied(false), 3000);
+                  } catch {
+                    window.prompt('Copie o código Pix abaixo:', emitted.pixPayload!);
+                  }
+                }}
+                className="btn-secondary w-full text-sm border-[#bdded3] bg-[#ecf6f2] text-[#0f6e56]"
+              >
+                {pixCopied ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                {pixCopied
+                  ? 'Pix Copia e Cola copiado!'
+                  : `Copiar Pix Copia e Cola (${formatBRL(emitted.valorLiquido)})`}
+              </button>
+            )}
 
             <div className="pt-2 border-t border-[#e4e1d8] flex justify-end gap-2">
               <button
