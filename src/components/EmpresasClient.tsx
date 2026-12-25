@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Building2, Plus, CheckCircle2, Search, Loader2 } from 'lucide-react';
 import { formatCnpj, formatCep, onlyDigits } from '@/lib/validators';
 import { NativeDialog } from './NativeDialog';
+import { notifyNavigationStart, notifyNavigationEnd } from './NavigationProgress';
 
 interface CompanyItem {
   id: string;
@@ -44,12 +45,17 @@ export function EmpresasClient({
   });
 
   async function switchCompany(id: string) {
-    await fetch('/api/companies/switch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ companyId: id }),
-    });
-    router.refresh();
+    notifyNavigationStart('Trocando empresa...');
+    try {
+      await fetch('/api/companies/switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId: id }),
+      });
+      router.refresh();
+    } finally {
+      window.setTimeout(() => notifyNavigationEnd(), 450);
+    }
   }
 
   async function handleLookup(raw?: string) {

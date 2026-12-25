@@ -72,11 +72,35 @@ async function initDatabase(): Promise<AppDatabase> {
       ssl: isLocal ? undefined : { rejectUnauthorized: false },
     });
     const db = drizzlePg(pool, { schema });
-    const statements = splitSqlStatements(INIT_DDL);
-    for (const stmt of statements) {
-      await pool.query(stmt);
+    let isReady = false;
+    try {
+      const check = await pool.query(`
+        SELECT
+          to_regclass('public.recurring_invoices') IS NOT NULL AS has_rec,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'companies' AND column_name = 'limite_anual_custom'
+          ) AS has_v2,
+          (SELECT count(*)::int FROM plans) AS plans_count,
+          (SELECT count(*)::int FROM lc116_services) AS lc_count
+      `);
+      const row = check.rows[0] as
+        | { has_rec?: boolean; has_v2?: boolean; plans_count?: number; lc_count?: number }
+        | undefined;
+      isReady = Boolean(
+        row?.has_rec && row?.has_v2 && (row?.plans_count ?? 0) > 0 && (row?.lc_count ?? 0) > 0
+      );
+    } catch {
+      isReady = false;
     }
-    await runSeed(db);
+
+    if (!isReady) {
+      const statements = splitSqlStatements(INIT_DDL);
+      for (const stmt of statements) {
+        await pool.query(stmt);
+      }
+      await runSeed(db);
+    }
     g.__seloNfsDb!.mode = 'postgres';
     g.__seloNfsDb!.db = db;
     return db;

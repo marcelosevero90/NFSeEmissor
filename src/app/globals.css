@@ -283,6 +283,22 @@ dialog::backdrop {
   white-space: nowrap !important;
 }
 
+@keyframes nav-progress-glide {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(80%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.nav-progress-bar {
+  animation: nav-progress-glide 1.35s ease-in-out infinite;
+}
+
 @media print {
   body {
     background: #ffffff !important;

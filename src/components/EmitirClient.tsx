@@ -28,6 +28,7 @@ import {
   onlyDigits,
 } from '@/lib/validators';
 import { NativeDialog } from './NativeDialog';
+import { StatusBadge } from './StatusBadge';
 
 interface CustomerOption {
   id: string;
@@ -77,6 +78,7 @@ export function EmitirClient(props: {
   services: ServiceOption[];
   defaultAliquotaIss: number;
   regimeTributario: string;
+  ambienteFiscal: string;
   companyPix: {
     configured: boolean;
     pixChave: string | null;
@@ -401,14 +403,18 @@ export function EmitirClient(props: {
     }
   }
 
+  const isProducao = props.ambienteFiscal === 'producao';
   const selectedCustomer = customers.find((c) => c.id === customerId);
 
   return (
     <div className="max-w-3xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Emitir NFS-e</h1>
-          <p className="text-sm text-[#525866]">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-bold tracking-tight">Emitir NFS-e</h1>
+            <StatusBadge status={props.ambienteFiscal} />
+          </div>
+          <p className="text-sm text-[#525866] mt-0.5">
             Uso no mês: <span className="font-mono font-semibold tabular">{props.usageThisMonth}/{props.monthlyLimit}</span> notas
           </p>
         </div>
@@ -416,6 +422,32 @@ export function EmitirClient(props: {
           Voltar ao painel
         </Link>
       </div>
+
+      {isProducao ? (
+        <div
+          role="status"
+          className="p-3.5 rounded-xl bg-[#ecf6f2] border border-[#bdded3] text-xs sm:text-sm text-[#0f6e56] flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            <strong>Ambiente de Produção (validade fiscal oficial):</strong> a nota será transmitida oficialmente na Sefin Nacional.
+          </span>
+          <Link href="/app/configuracoes" className="font-semibold underline whitespace-nowrap">
+            Alterar em Ajustes
+          </Link>
+        </div>
+      ) : (
+        <div
+          role="status"
+          className="p-3.5 rounded-xl bg-[#fef6e7] border border-[#f3d9a8] text-xs sm:text-sm text-[#7a4700] flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            <strong>Ambiente de Homologação (testes):</strong> esta nota não possui validade fiscal oficial.
+          </span>
+          <Link href="/app/configuracoes" className="font-semibold underline whitespace-nowrap">
+            Alterar em Ajustes
+          </Link>
+        </div>
+      )}
 
       {error && emitModalState === 'idle' && (
         <div role="alert" className="p-3.5 rounded-lg bg-[#fef3f2] border border-[#f5ccc8] text-sm text-[#b42318]">
@@ -714,7 +746,9 @@ export function EmitirClient(props: {
           className="btn-primary w-full min-h-[52px] text-base"
         >
           <FilePlus2 className="w-5 h-5" aria-hidden="true" />
-          {emitting ? 'Emitindo e salvando XML...' : `Emitir NFS-e de ${formatBRL(valorNum)}`}
+          {emitting
+            ? 'Emitindo e salvando XML...'
+            : `Emitir NFS-e de ${formatBRL(valorNum)} (${isProducao ? 'Produção' : 'Homologação'})`}
         </button>
       </form>
 

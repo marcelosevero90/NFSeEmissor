@@ -26,6 +26,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { NativeDialog } from './NativeDialog';
 import { PwaInstallButton } from './PwaInstallButton';
+import { notifyNavigationStart, notifyNavigationEnd } from './NavigationProgress';
 import { formatCnpj } from '@/lib/validators';
 import {
   SUPPORT_WHATSAPP_DISPLAY,
@@ -100,6 +101,7 @@ export function AppShell({
   async function handleSwitchCompany(companyId: string) {
     if (companyId === context.activeCompany.id) return;
     setSwitching(true);
+    notifyNavigationStart('Trocando empresa...');
     try {
       await fetch('/api/companies/switch', {
         method: 'POST',
@@ -109,10 +111,12 @@ export function AppShell({
       router.refresh();
     } finally {
       setSwitching(false);
+      window.setTimeout(() => notifyNavigationEnd(), 450);
     }
   }
 
   async function handleLogout() {
+    notifyNavigationStart('Saindo...');
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
     router.refresh();

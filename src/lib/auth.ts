@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
@@ -146,66 +147,66 @@ export function getAdminEmailList(): string[] {
     .filter(Boolean);
 }
 
-export async function getAuthContext(): Promise<AuthContext | null> {
+export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   const session = await getSession();
   if (!session) return null;
 
   const db = await getDb();
-  const [user] = await db
-    .select({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      emailVerifiedAt: users.emailVerifiedAt,
-      isSuperAdmin: users.isSuperAdmin,
-      blockedAt: users.blockedAt,
-    })
-    .from(users)
-    .where(eq(users.id, session.userId))
-    .limit(1);
+  const [[user], memberships] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        emailVerifiedAt: users.emailVerifiedAt,
+        isSuperAdmin: users.isSuperAdmin,
+        blockedAt: users.blockedAt,
+      })
+      .from(users)
+      .where(eq(users.id, session.userId))
+      .limit(1),
+    db
+      .select({
+        role: companyMembers.role,
+        company: companies,
+      })
+      .from(companyMembers)
+      .innerJoin(companies, eq(companyMembers.companyId, companies.id))
+      .where(eq(companyMembers.userId, session.userId)),
+  ]);
 
-  if (!user || user.blockedAt) return null;
+  if (!user || user.blockedAt || memberships.length === 0) return null;
 
   const isSuperAdmin =
     Boolean(user.isSuperAdmin) || getAdminEmailList().includes(user.email.toLowerCase());
 
-  const memberships = await db
-    .select({
-      role: companyMembers.role,
-      company: companies,
-    })
-    .from(companyMembers)
-    .innerJoin(companies, eq(companyMembers.companyId, companies.id))
-    .where(eq(companyMembers.userId, user.id));
-
-  if (memberships.length === 0) return null;
-
   const activeEntry =
     memberships.find((m) => m.company.id === session.activeCompanyId) ?? memberships[0];
 
-  const subRows = await db
-    .select({
-      sub: subscriptions,
-      planName: plans.name,
-      priceCents: plans.priceCents,
-    })
-    .from(subscriptions)
-    .innerJoin(plans, eq(subscriptions.planId, plans.id))
-    .where(eq(subscriptions.companyId, activeEntry.company.id))
-    .orderBy(desc(subscriptions.createdAt))
-    .limit(15);
-
   const comp = currentCompetencia();
-  const [usageRow] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(invoices)
-    .where(
-      and(
-        eq(invoices.companyId, activeEntry.company.id),
-        eq(invoices.competencia, comp),
-        ne(invoices.status, 'cancelada')
-      )
-    );
+  const [subRows, [usageRow]] = await Promise.all([
+    db
+      .select({
+        sub: subscriptions,
+        planName: plans.name,
+        priceCents: plans.priceCents,
+      })
+      .from(subscriptions)
+      .innerJoin(plans, eq(subscriptions.planId, plans.id))
+      .where(eq(subscriptions.companyId, activeEntry.company.id))
+      .orderBy(desc(subscriptions.createdAt))
+      .limit(15),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.companyId, activeEntry.company.id),
+          eq(invoices.competencia, comp),
+          ne(invoices.status, 'cancelada')
+        )
+      ),
+  ]);
 
   const now = new Date();
   const hasUsedTrial = subRows.length > 0;
@@ -276,7 +277,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     usageThisMonth: Number(usageRow?.count ?? 0),
     competencia: comp,
   };
-}
+});
 
 export function requireActiveSubscription(ctx: AuthContext): NextResponse | null {
   if (!ctx.isReadOnly) return null;

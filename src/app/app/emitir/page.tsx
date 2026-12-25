@@ -106,6 +106,7 @@ export default async function EmitirPage({
       }))}
       defaultAliquotaIss={ctx.activeCompany.aliquotaIssPadrao}
       regimeTributario={ctx.activeCompany.regimeTributario}
+      ambienteFiscal={ctx.activeCompany.ambienteFiscal}
       companyPix={{
         configured: Boolean(ctx.activeCompany.pixChave?.trim()),
         pixChave: ctx.activeCompany.pixChave ?? null,

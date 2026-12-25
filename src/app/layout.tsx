@@ -1,5 +1,7 @@
+import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans, IBM_Plex_Mono } from 'next/font/google';
+import { NavigationProgress } from '@/components/NavigationProgress';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -46,6 +48,9 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className={`${plusJakarta.variable} ${ibmPlexMono.variable}`}>
       <body className="antialiased selection:bg-[#ecf6f2] selection:text-[#0f6e56]">
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         {children}
       </body>
     </html>
