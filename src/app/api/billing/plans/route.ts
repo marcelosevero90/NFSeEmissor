@@ -5,6 +5,7 @@ import { plans } from '@/db/schema';
 import { SEED_PLANS } from '@/db/seed';
 import { getAuthContext } from '@/lib/auth';
 import { canAccessTestPlan, TEST_PLAN_ID } from '@/lib/billing/test-plan';
+import { checkTrialEligibility } from '@/lib/billing/trial-eligibility';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,10 +61,21 @@ export async function GET() {
         }
       : null;
 
+    let hasUsedTrial = ctx?.hasUsedTrial ?? false;
+    if (ctx && !hasUsedTrial) {
+      const eligibility = await checkTrialEligibility({
+        userId: ctx.user.id,
+        cnpj: ctx.activeCompany.cnpj,
+      }).catch(() => ({ eligible: true as const }));
+      if (!eligibility.eligible) {
+        hasUsedTrial = true;
+      }
+    }
+
     return NextResponse.json({
       plans: mapped,
       mercadopagoConfigured: Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()),
-      hasUsedTrial: ctx?.hasUsedTrial ?? false,
+      hasUsedTrial,
       currentSubscription,
       activeCompany: ctx
         ? {

@@ -14,6 +14,7 @@ import { newId, randomSixDigitCode, randomToken, sha256Hex } from '@/lib/crypto'
 import { hashPassword, createSessionCookie, logAudit, getAdminEmailList } from '@/lib/auth';
 import { registerSchema, onlyDigits } from '@/lib/validators';
 import { sendEmail, buildVerificationEmailHtml } from '@/lib/notifications/email';
+import { checkTrialEligibility } from '@/lib/billing/trial-eligibility';
 
 function getAppUrl(req: Request): string {
   const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
@@ -105,17 +106,31 @@ export async function POST(req: Request) {
       role: 'owner',
     });
 
-    // Cria assinatura inicial com período de degustação de 7 dias (5 notas grátis para testar)
-    await db.insert(subscriptions).values({
-      id: newId('sub'),
-      companyId,
-      planId: chosenPlan.id,
-      status: 'trial',
-      provider: 'sandbox',
-      monthlyLimit: Math.min(5, chosenPlan.monthlyLimit),
-      currentPeriodStart: now,
-      currentPeriodEnd: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
-    });
+    // Trava: 1 período de 7 dias grátis por CNPJ (mesmo se criar outro e-mail)
+    const trialCheck = await checkTrialEligibility({ cnpj: onlyDigits(data.cnpj) });
+    await db.insert(subscriptions).values(
+      trialCheck.eligible
+        ? {
+            id: newId('sub'),
+            companyId,
+            planId: chosenPlan.id,
+            status: 'trial',
+            provider: 'sandbox',
+            monthlyLimit: Math.min(5, chosenPlan.monthlyLimit),
+            currentPeriodStart: now,
+            currentPeriodEnd: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+          }
+        : {
+            id: newId('sub'),
+            companyId,
+            planId: chosenPlan.id,
+            status: 'pending',
+            provider: 'sandbox',
+            monthlyLimit: 0,
+            currentPeriodStart: now,
+            currentPeriodEnd: now,
+          }
+    );
 
     // Cria um serviço favorito inicial pronto para facilitar a 1ª emissão
     await db.insert(servicePresets).values({
@@ -173,6 +188,7 @@ export async function POST(req: Request) {
         ok: true,
         userId,
         companyId,
+        trialGranted: trialCheck.eligible,
         emailProvider: emailRes.provider,
         devCode: emailRes.provider === 'dev_log' ? code : undefined,
       },

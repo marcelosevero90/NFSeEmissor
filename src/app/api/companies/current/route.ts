@@ -4,7 +4,7 @@ import { getDb } from '@/db';
 import { companies } from '@/db/schema';
 import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { encryptSecret, randomToken } from '@/lib/crypto';
-import { onlyDigits } from '@/lib/validators';
+import { onlyDigits, formatCnpj } from '@/lib/validators';
 import { parsePfxCertificate } from '@/lib/fiscal/cert';
 
 export async function GET() {
@@ -115,6 +115,18 @@ export async function PATCH(req: Request) {
           },
           { status: 400 }
         );
+      }
+      const companyCnpj = onlyDigits(ctx.activeCompany.cnpj);
+      if (parsedCert.cnpjFromCert) {
+        const certCnpj = onlyDigits(parsedCert.cnpjFromCert);
+        if (certCnpj.length === 14 && companyCnpj.length === 14 && certCnpj.slice(0, 8) !== companyCnpj.slice(0, 8)) {
+          return NextResponse.json(
+            {
+              error: `Este Certificado Digital A1 pertence ao CNPJ ${formatCnpj(certCnpj)}, que não corresponde à empresa ativa (${formatCnpj(companyCnpj)}). Selecione a empresa correta no topo ou envie o certificado deste CNPJ.`,
+            },
+            { status: 400 }
+          );
+        }
       }
       const filename = String(body.certificadoNome ?? 'certificado-a1.pfx');
       updates.certificadoPfxEnc = encryptSecret(body.certificadoPfxBase64);

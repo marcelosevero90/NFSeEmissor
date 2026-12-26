@@ -106,7 +106,7 @@ export function EmpresasClient({
         return;
       }
       setOpen(false);
-      router.push('/app');
+      router.push(d.redirectUrl || '/app');
       router.refresh();
     } finally {
       setSaving(false);

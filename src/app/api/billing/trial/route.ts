@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { subscriptions } from '@/db/schema';
 import { getAuthContext, logAudit } from '@/lib/auth';
+import { checkTrialEligibility } from '@/lib/billing/trial-eligibility';
 import { newId } from '@/lib/crypto';
 
 export async function POST() {
@@ -14,27 +14,24 @@ export async function POST() {
     );
   }
 
-  const db = await getDb();
-  const existingSubs = await db
-    .select()
-    .from(subscriptions)
-    .where(eq(subscriptions.companyId, ctx.activeCompany.id));
-
-  const alreadyUsedTrial = existingSubs.some((s) => s.status === 'trial');
-  if (alreadyUsedTrial) {
-    if (ctx.subscription?.status === 'trial' && !ctx.isSubscriptionExpired) {
-      return NextResponse.json({
-        ok: true,
-        alreadyActive: true,
-        redirectUrl: '/app',
-      });
-    }
-    return NextResponse.json(
-      { error: 'Esta empresa já utilizou o período de 7 dias grátis. Escolha um plano para continuar.' },
-      { status: 409 }
-    );
+  if (ctx.subscription?.status === 'trial' && !ctx.isSubscriptionExpired) {
+    return NextResponse.json({
+      ok: true,
+      alreadyActive: true,
+      redirectUrl: '/app',
+    });
   }
 
+  const trialCheck = await checkTrialEligibility({
+    userId: ctx.user.id,
+    cnpj: ctx.activeCompany.cnpj,
+  });
+
+  if (!trialCheck.eligible) {
+    return NextResponse.json({ error: trialCheck.message }, { status: 409 });
+  }
+
+  const db = await getDb();
   const now = new Date();
   const trialEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
   const id = newId('sub');

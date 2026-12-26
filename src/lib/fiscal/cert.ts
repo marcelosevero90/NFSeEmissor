@@ -84,7 +84,65 @@ export function parsePfxCertificate(pfxBase64: string, password: string): Parsed
     (a) => a.shortName === 'CN' || a.name === 'commonName'
   );
   const subjectCn = String(cnAttr?.value ?? '');
-  const cnpjMatch = subjectCn.match(/(\d{14})/);
+  let cnpjFromCert: string | null = subjectCn.match(/(\d{14})/)?.[1] ?? null;
+
+  // Fallback 1: outros atributos do Subject (ex.: serialNumber / OU)
+  if (!cnpjFromCert) {
+    for (const attr of leafCert.subject.attributes) {
+      const m = String(attr?.value ?? '').match(/\b(\d{14})\b/);
+      if (m) {
+        cnpjFromCert = m[1];
+        break;
+      }
+    }
+  }
+
+  // Fallback 2: OID ICP-Brasil de CNPJ (2.16.76.1.3.3) dentro de subjectAltName (otherName)
+  if (!cnpjFromCert) {
+    try {
+      const sanExt = leafCert.getExtension('subjectAltName') as
+        | { altNames?: Array<{ type?: number; value?: unknown }> }
+        | null;
+      const oidBytes = forge.asn1.oidToDer('2.16.76.1.3.3').getBytes();
+      const searchAsn1 = (node: forge.asn1.Asn1): string | null => {
+        const val = node.value;
+        if (typeof val === 'string') {
+          const m = val.match(/\d{14}/);
+          if (m) return m[0];
+        } else if (Array.isArray(val)) {
+          for (const child of val) {
+            const found = searchAsn1(child);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+      for (const alt of sanExt?.altNames ?? []) {
+        if (alt.type === 0 && alt.value) {
+          const raw =
+            typeof alt.value === 'string'
+              ? alt.value
+              : JSON.stringify(alt.value);
+          if (raw.includes('2.16.76.1.3.3') || raw.includes(oidBytes)) {
+            if (typeof alt.value === 'object') {
+              const found = searchAsn1(alt.value as forge.asn1.Asn1);
+              if (found) {
+                cnpjFromCert = found;
+                break;
+              }
+            }
+            const m = raw.match(/\d{14}/);
+            if (m) {
+              cnpjFromCert = m[0];
+              break;
+            }
+          }
+        }
+      }
+    } catch {
+      // Se não conseguir ler SAN, segue sem bloquear por leitura opcional
+    }
+  }
 
   const validFrom = leafCert.validity.notBefore;
   const validUntil = leafCert.validity.notAfter;
@@ -96,7 +154,7 @@ export function parsePfxCertificate(pfxBase64: string, password: string): Parsed
     certificateChainPem,
     certificateBase64Der,
     subjectCn,
-    cnpjFromCert: cnpjMatch ? cnpjMatch[1] : null,
+    cnpjFromCert,
     validFrom,
     validUntil,
     isExpired,

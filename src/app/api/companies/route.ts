@@ -4,6 +4,7 @@ import { companies, companyMembers, subscriptions, servicePresets } from '@/db/s
 import { getAuthContext, createSessionCookie, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { newId } from '@/lib/crypto';
 import { companySchema, onlyDigits } from '@/lib/validators';
+import { checkTrialEligibility } from '@/lib/billing/trial-eligibility';
 
 export async function GET() {
   const ctx = await getAuthContext();
@@ -71,16 +72,35 @@ export async function POST(req: Request) {
       role: 'owner',
     });
 
-    await db.insert(subscriptions).values({
-      id: newId('sub'),
-      companyId,
-      planId: 'start',
-      status: 'trial',
-      provider: 'sandbox',
-      monthlyLimit: 5,
-      currentPeriodStart: now,
-      currentPeriodEnd: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+    // Trava: 1 período de 7 dias grátis por conta e por CNPJ
+    const trialCheck = await checkTrialEligibility({
+      userId: ctx.user.id,
+      cnpj: onlyDigits(d.cnpj),
     });
+
+    await db.insert(subscriptions).values(
+      trialCheck.eligible
+        ? {
+            id: newId('sub'),
+            companyId,
+            planId: 'start',
+            status: 'trial',
+            provider: 'sandbox',
+            monthlyLimit: 5,
+            currentPeriodStart: now,
+            currentPeriodEnd: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+          }
+        : {
+            id: newId('sub'),
+            companyId,
+            planId: 'start',
+            status: 'pending',
+            provider: 'sandbox',
+            monthlyLimit: 0,
+            currentPeriodStart: now,
+            currentPeriodEnd: now,
+          }
+    );
 
     await db.insert(servicePresets).values({
       id: newId('srv'),
@@ -110,7 +130,15 @@ export async function POST(req: Request) {
       metadata: { cnpj: d.cnpj },
     });
 
-    return NextResponse.json({ ok: true, companyId }, { status: 201 });
+    return NextResponse.json(
+      {
+        ok: true,
+        companyId,
+        trialGranted: trialCheck.eligible,
+        redirectUrl: trialCheck.eligible ? '/app' : '/planos',
+      },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('Erro em POST /api/companies:', err);
     return NextResponse.json({ error: 'Erro ao cadastrar empresa.' }, { status: 500 });
