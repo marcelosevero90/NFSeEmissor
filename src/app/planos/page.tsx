@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ArrowLeft, CreditCard, Info, Sparkles, Copy, CheckCircle2, Clock, ShieldAlert } from 'lucide-react';
+import { Check, ArrowLeft, CreditCard, Info, Sparkles, Copy, CheckCircle2, Clock, ShieldAlert, QrCode, Loader2, RefreshCw } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { NativeDialog } from '@/components/NativeDialog';
 import {
   CityCompatibilityBadge,
   CityCompatibilityChecker,
@@ -48,9 +49,21 @@ export default function PlanosPage() {
   const [showOtherCityChecker, setShowOtherCityChecker] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState<string | null>(null);
-  const [billingMode, setBillingMode] = useState<'checkout_pro' | 'recurring'>('checkout_pro');
+  const [billingMode, setBillingMode] = useState<'pix' | 'checkout_pro' | 'recurring'>('pix');
   const [error, setError] = useState('');
   const [testLinkCopied, setTestLinkCopied] = useState(false);
+  const [pixModal, setPixModal] = useState<{
+    subscriptionId: string;
+    planName: string;
+    amountCents: number;
+    qrCode: string;
+    qrCodeBase64: string | null;
+    expiresAt: string | null;
+    paid: boolean;
+    expired?: boolean;
+  } | null>(null);
+  const [pixCopied, setPixCopied] = useState(false);
+  const [checkingPix, setCheckingPix] = useState(false);
 
   useEffect(() => {
     fetch('/api/billing/plans')
@@ -121,6 +134,60 @@ export default function PlanosPage() {
     }
   }
 
+  useEffect(() => {
+    if (!pixModal || pixModal.paid || pixModal.expired) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/billing/pix-status?subscriptionId=${encodeURIComponent(pixModal.subscriptionId)}`
+        );
+        if (!res.ok) return;
+        const d = await res.json();
+        if (cancelled) return;
+        if (d.paid) {
+          setPixModal((p) => (p ? { ...p, paid: true } : null));
+          window.setTimeout(() => {
+            router.push('/app?assinatura=ativada');
+            router.refresh();
+          }, 1200);
+        } else if (d.expired) {
+          setPixModal((p) => (p ? { ...p, expired: true } : null));
+        }
+      } catch {
+        // segue tentando no próximo ciclo
+      }
+    };
+    const timer = window.setInterval(poll, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [pixModal, router]);
+
+  async function handleCheckPixNow() {
+    if (!pixModal) return;
+    setCheckingPix(true);
+    try {
+      const res = await fetch(
+        `/api/billing/pix-status?subscriptionId=${encodeURIComponent(pixModal.subscriptionId)}`
+      );
+      if (!res.ok) return;
+      const d = await res.json();
+      if (d.paid) {
+        setPixModal((p) => (p ? { ...p, paid: true } : null));
+        window.setTimeout(() => {
+          router.push('/app?assinatura=ativada');
+          router.refresh();
+        }, 1200);
+      } else if (d.expired) {
+        setPixModal((p) => (p ? { ...p, expired: true } : null));
+      }
+    } finally {
+      setCheckingPix(false);
+    }
+  }
+
   async function handleSubscribe(planId: string) {
     setError('');
     setSubmitting(planId);
@@ -139,7 +206,18 @@ export default function PlanosPage() {
         setError(data.error || 'Erro ao iniciar assinatura.');
         return;
       }
-      if (data.provider === 'mercadopago' && data.redirectUrl) {
+      if (data.provider === 'mercadopago_pix' && data.qrCode) {
+        setPixCopied(false);
+        setPixModal({
+          subscriptionId: data.subscriptionId,
+          planName: data.planName,
+          amountCents: data.amountCents,
+          qrCode: data.qrCode,
+          qrCodeBase64: data.qrCodeBase64 ?? null,
+          expiresAt: data.expiresAt ?? null,
+          paid: false,
+        });
+      } else if (data.provider === 'mercadopago' && data.redirectUrl) {
         window.location.href = data.redirectUrl;
       } else {
         router.push('/app?assinatura=ativada');
@@ -340,6 +418,18 @@ export default function PlanosPage() {
           </span>
           <button
             type="button"
+            onClick={() => setBillingMode('pix')}
+            className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer inline-flex items-center gap-1.5 ${
+              billingMode === 'pix'
+                ? 'bg-[#0f6e56] text-white border-[#0f6e56]'
+                : 'bg-white text-[#525866] border-[#d5d0c5] hover:bg-[#f1efe8]'
+            }`}
+          >
+            <QrCode className="w-4 h-4" aria-hidden="true" />
+            Pix (QR Code na hora)
+          </button>
+          <button
+            type="button"
             onClick={() => setBillingMode('checkout_pro')}
             className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border cursor-pointer ${
               billingMode === 'checkout_pro'
@@ -347,7 +437,7 @@ export default function PlanosPage() {
                 : 'bg-white text-[#525866] border-[#d5d0c5] hover:bg-[#f1efe8]'
             }`}
           >
-            Pix, Cartão ou Boleto (mensal)
+            Mercado Pago (Cartão / Boleto)
           </button>
           <button
             type="button"
@@ -500,6 +590,106 @@ export default function PlanosPage() {
           </div>
         )}
       </main>
+
+      {/* Modal Pix Transparente (QR Code + Copia e Cola + Confirmação automática) */}
+      <NativeDialog
+        open={Boolean(pixModal)}
+        onClose={() => setPixModal(null)}
+        title={
+          pixModal?.paid
+            ? 'Pagamento aprovado!'
+            : `Pague com Pix — ${pixModal?.planName ?? ''}`
+        }
+        maxWidth="460px"
+      >
+        {pixModal && (
+          pixModal.paid ? (
+            <div className="py-6 text-center space-y-3">
+              <div className="w-14 h-14 mx-auto rounded-full bg-[#ecf6f2] border border-[#bdded3] flex items-center justify-center">
+                <CheckCircle2 className="w-8 h-8 text-[#0f6e56]" aria-hidden="true" />
+              </div>
+              <p className="text-base font-bold text-[#0f6e56]">
+                Assinatura {pixModal.planName} ativada automaticamente!
+              </p>
+              <p className="text-xs text-[#525866]">
+                Liberando seu painel em instantes...
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="text-center">
+                <p className="text-2xl font-bold font-mono tabular text-[#0f6e56]">
+                  {formatBRL(pixModal.amountCents / 100)}
+                </p>
+                <p className="text-xs text-[#525866] mt-0.5">
+                  Escaneie o QR Code no app do seu banco ou use o Pix Copia e Cola.
+                </p>
+              </div>
+
+              {pixModal.qrCodeBase64 && (
+                <div className="flex justify-center">
+                  <div className="p-3 rounded-xl bg-white border border-[#e4e1d8]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`data:image/png;base64,${pixModal.qrCodeBase64}`}
+                      alt="QR Code Pix para pagamento da assinatura"
+                      className="w-52 h-52 block"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="p-3 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6e7582] mb-1">
+                  Pix Copia e Cola
+                </p>
+                <p className="text-[11px] font-mono text-[#14181f] break-all max-h-20 overflow-y-auto select-all">
+                  {pixModal.qrCode}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(pixModal.qrCode);
+                    setPixCopied(true);
+                    window.setTimeout(() => setPixCopied(false), 3000);
+                  } catch {
+                    window.prompt('Copie o código Pix abaixo:', pixModal.qrCode);
+                  }
+                }}
+                className="btn-primary w-full text-sm"
+              >
+                {pixCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {pixCopied ? 'Código Pix copiado!' : 'Copiar código Pix'}
+              </button>
+
+              {pixModal.expired ? (
+                <div className="p-3 rounded-lg bg-[#fef3f2] border border-[#f5ccc8] text-xs text-[#b42318] text-center">
+                  Este código Pix expirou. Feche esta janela e gere um novo Pix.
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#eeebe3] text-xs text-[#525866]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 text-[#0f6e56] animate-spin" aria-hidden="true" />
+                    Aguardando confirmação automática...
+                  </span>
+                  <button
+                    type="button"
+                    disabled={checkingPix}
+                    onClick={handleCheckPixNow}
+                    className="inline-flex items-center gap-1 font-semibold text-[#0f6e56] hover:underline cursor-pointer shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingPix ? 'animate-spin' : ''}`} />
+                    Já paguei
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+        )}
+      </NativeDialog>
     </div>
   );
 }

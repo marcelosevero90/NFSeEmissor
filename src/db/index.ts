@@ -77,6 +77,7 @@ async function initDatabase(): Promise<AppDatabase> {
       const check = await pool.query(`
         SELECT
           to_regclass('public.recurring_invoices') IS NOT NULL AS has_rec,
+          to_regclass('public.accountants') IS NOT NULL AS has_acc,
           EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'companies' AND column_name = 'limite_anual_custom'
@@ -85,10 +86,20 @@ async function initDatabase(): Promise<AppDatabase> {
           (SELECT count(*)::int FROM lc116_services) AS lc_count
       `);
       const row = check.rows[0] as
-        | { has_rec?: boolean; has_v2?: boolean; plans_count?: number; lc_count?: number }
+        | {
+            has_rec?: boolean;
+            has_acc?: boolean;
+            has_v2?: boolean;
+            plans_count?: number;
+            lc_count?: number;
+          }
         | undefined;
       isReady = Boolean(
-        row?.has_rec && row?.has_v2 && (row?.plans_count ?? 0) > 0 && (row?.lc_count ?? 0) > 0
+        row?.has_rec &&
+          row?.has_acc &&
+          row?.has_v2 &&
+          (row?.plans_count ?? 0) > 0 &&
+          (row?.lc_count ?? 0) > 0
       );
     } catch {
       isReady = false;

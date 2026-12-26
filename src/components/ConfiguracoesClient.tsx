@@ -2,8 +2,21 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck, Lock, Download, Save, CheckCircle2, AlertCircle, QrCode, Copy, Check, FileText, RefreshCw } from 'lucide-react';
-import { formatCnpj, formatPhone, formatDateTimeBR } from '@/lib/validators';
+import { ShieldCheck, Lock, Download, Save, CheckCircle2, AlertCircle, QrCode, Copy, Check, FileText, RefreshCw, Search, Link2, Unlink, Loader2 } from 'lucide-react';
+import { formatCnpj, formatDocument, formatPhone, formatDateTimeBR } from '@/lib/validators';
+
+interface AccountantInfo {
+  id: string;
+  codigo: string;
+  nomeEscritorio: string;
+  nomeResponsavel?: string;
+  documento: string;
+  crc: string | null;
+  email: string;
+  telefoneWhatsapp: string | null;
+  cidade: string | null;
+  uf: string | null;
+}
 
 export function ConfiguracoesClient(props: {
   company: {
@@ -33,6 +46,7 @@ export function ConfiguracoesClient(props: {
     temCertificado: boolean;
     lgpdAceitoEm: string | null;
   };
+  linkedAccountant: AccountantInfo | null;
   integrations: {
     drive: boolean;
     driveMode?: string;
@@ -52,6 +66,13 @@ export function ConfiguracoesClient(props: {
   const [limiteAnualStr, setLimiteAnualStr] = useState(
     props.company.limiteAnualCustom ? String(props.company.limiteAnualCustom) : ''
   );
+  const [linkedAccountant, setLinkedAccountant] = useState<AccountantInfo | null>(
+    props.linkedAccountant
+  );
+  const [accQuery, setAccQuery] = useState('');
+  const [accResults, setAccResults] = useState<AccountantInfo[]>([]);
+  const [searchingAcc, setSearchingAcc] = useState(false);
+  const [linkingAcc, setLinkingAcc] = useState(false);
   const [testingCert, setTestingCert] = useState(false);
   const [certTestResult, setCertTestResult] = useState<{
     tone: 'success' | 'warn' | 'error';
@@ -192,6 +213,54 @@ export function ConfiguracoesClient(props: {
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSearchAccountants(term?: string) {
+    const q = (term ?? accQuery).trim();
+    setSearchingAcc(true);
+    try {
+      const res = await fetch(`/api/accountants/search?q=${encodeURIComponent(q)}`);
+      if (!res.ok) return;
+      const d = await res.json();
+      setAccResults(d.accountants ?? []);
+    } finally {
+      setSearchingAcc(false);
+    }
+  }
+
+  async function handleLinkAccountant(acc: AccountantInfo | null) {
+    setLinkingAcc(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/companies/current', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountantId: acc ? acc.id : null,
+          syncContadorEmail: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: data.error || 'Erro ao atualizar vínculo do contador.' });
+        return;
+      }
+      setLinkedAccountant(data.linkedAccountant ?? null);
+      if (acc && !form.contadorEmail) {
+        setForm((p) => ({ ...p, contadorEmail: acc.email }));
+      }
+      setAccResults([]);
+      setAccQuery('');
+      setFeedback({
+        type: 'success',
+        text: acc
+          ? `Contador ${acc.nomeEscritorio} (${acc.codigo}) vinculado! Ele já pode consultar suas notas e XMLs no Portal do Contador.`
+          : 'Vínculo com o contador removido.',
+      });
+      router.refresh();
+    } finally {
+      setLinkingAcc(false);
     }
   }
 
@@ -336,7 +405,113 @@ export function ConfiguracoesClient(props: {
             <span className="field-hint">Usado no botão &ldquo;Enviar ao contador&rdquo; e no envio automático mensal.</span>
             <input id="cfg-cont" type="email" value={form.contadorEmail} onChange={(e) => setForm((p) => ({ ...p, contadorEmail: e.target.value }))} placeholder="fiscal@suacontabilidade.com.br" className="input-field" />
           </div>
-          <div className="pt-2 border-t border-[#eeebe3] space-y-3">
+          <div className="pt-2 border-t border-[#eeebe3] space-y-4">
+            {/* Vínculo com contador cadastrado no Selo NFS */}
+            <div className="p-4 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] space-y-3">
+              <div>
+                <p className="text-xs font-bold text-[#14181f]">
+                  Contador cadastrado no Selo NFS
+                </p>
+                <p className="text-[11px] text-[#6e7582]">
+                  Se o seu contador já possui conta aqui, busque pelo <strong>nome, CNPJ/CPF, CRC ou código (CNT-...)</strong> para liberar acesso automático no Portal do Contador.
+                </p>
+              </div>
+
+              {linkedAccountant ? (
+                <div className="p-3.5 rounded-lg bg-[#ecf6f2] border border-[#bdded3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-[#0f6e56]">
+                        {linkedAccountant.nomeEscritorio}
+                      </span>
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-[#bdded3] text-[#0f6e56]">
+                        {linkedAccountant.codigo}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#374151] mt-0.5">
+                      <span className="font-mono">{formatDocument(linkedAccountant.documento)}</span>
+                      {linkedAccountant.crc ? ` • CRC ${linkedAccountant.crc}` : ''}
+                      {linkedAccountant.cidade ? ` • ${linkedAccountant.cidade}/${linkedAccountant.uf}` : ''}
+                    </p>
+                    <p className="text-xs text-[#525866]">{linkedAccountant.email}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={linkingAcc}
+                    onClick={() => handleLinkAccountant(null)}
+                    className="btn-danger-outline min-h-[36px] px-3 text-xs shrink-0"
+                  >
+                    <Unlink className="w-3.5 h-3.5" aria-hidden="true" />
+                    Desvincular
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search
+                        className="w-4 h-4 text-[#6e7582] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={accQuery}
+                        onChange={(e) => setAccQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSearchAccountants();
+                          }
+                        }}
+                        placeholder="Buscar por nome, CNPJ/CPF, CRC ou código CNT-..."
+                        className="input-field pl-10 min-h-[40px] text-sm bg-white"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={searchingAcc}
+                      onClick={() => handleSearchAccountants()}
+                      className="btn-secondary min-h-[40px] px-3.5 text-xs shrink-0"
+                    >
+                      {searchingAcc ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Buscar'}
+                    </button>
+                  </div>
+
+                  {accResults.length > 0 && (
+                    <div className="divide-y divide-[#e4e1d8] border border-[#dcd7cb] rounded-lg bg-white max-h-52 overflow-y-auto">
+                      {accResults.map((acc) => (
+                        <div
+                          key={acc.id}
+                          className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-semibold text-[#14181f] truncate">
+                              {acc.nomeEscritorio}{' '}
+                              <span className="font-mono text-[#0f6e56]">({acc.codigo})</span>
+                            </p>
+                            <p className="text-[11px] font-mono text-[#6e7582] truncate">
+                              {formatDocument(acc.documento)}
+                              {acc.crc ? ` • CRC ${acc.crc}` : ''}
+                              {acc.cidade ? ` • ${acc.cidade}/${acc.uf}` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={linkingAcc}
+                            onClick={() => handleLinkAccountant(acc)}
+                            className="btn-primary min-h-[34px] px-3 text-xs shrink-0"
+                          >
+                            <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Vincular
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <label className="inline-flex items-start gap-2.5 text-sm text-[#14181f] cursor-pointer">
               <input
                 type="checkbox"
@@ -352,9 +527,11 @@ export function ConfiguracoesClient(props: {
             <div className="p-3.5 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-bold text-[#14181f]">Portal somente leitura do contador</p>
+                  <p className="text-xs font-bold text-[#14181f]">
+                    Link externo somente leitura (para contador não cadastrado)
+                  </p>
                   <p className="text-[11px] text-[#6e7582]">
-                    Compartilhe este link com sua contabilidade para baixar XMLs por mês sem precisar de login.
+                    Compartilhe este link com sua contabilidade para baixar XMLs por mês sem precisar criar conta ou senha.
                   </p>
                 </div>
                 <button

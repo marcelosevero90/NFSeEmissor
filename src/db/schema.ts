@@ -50,6 +50,32 @@ export const plans = pgTable('plans', {
   sortOrder: integer('sort_order').default(0).notNull(),
 });
 
+export const accountants = pgTable(
+  'accountants',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codigo: text('codigo').notNull().unique(), // ex: 'CNT-4821'
+    nomeEscritorio: text('nome_escritorio').notNull(),
+    documento: text('documento').notNull(), // CPF ou CNPJ
+    crc: text('crc'),
+    email: text('email').notNull(),
+    telefoneWhatsapp: text('telefone_whatsapp'),
+    cidade: text('cidade'),
+    uf: text('uf'),
+    ativo: boolean('ativo').default(true).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('accountants_codigo_idx').on(table.codigo),
+    index('accountants_doc_idx').on(table.documento),
+  ]
+);
+
 export const companies = pgTable(
   'companies',
   {
@@ -83,6 +109,7 @@ export const companies = pgTable(
     contadorAutoEnviar: boolean('contador_auto_enviar').notNull().default(false),
     contadorUltimoEnvioComp: text('contador_ultimo_envio_comp'),
     contadorToken: text('contador_token'),
+    accountantId: text('accountant_id').references(() => accountants.id, { onDelete: 'set null' }),
     whatsappPadrao: text('whatsapp_padrao'),
     pixTipoChave: text('pix_tipo_chave'),
     pixChave: text('pix_chave'),
@@ -96,7 +123,10 @@ export const companies = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('companies_cnpj_idx').on(table.cnpj)]
+  (table) => [
+    index('companies_cnpj_idx').on(table.cnpj),
+    index('companies_accountant_idx').on(table.accountantId),
+  ]
 );
 
 export const companyMembers = pgTable(

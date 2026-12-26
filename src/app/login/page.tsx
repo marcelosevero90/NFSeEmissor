@@ -29,7 +29,7 @@ export default function LoginPage() {
         setError(data.error || 'Não foi possível entrar.');
         return;
       }
-      router.push('/app');
+      router.push(data.redirectTo || '/app');
       router.refresh();
     } catch {
       setError('Falha de rede. Tente novamente.');
@@ -115,6 +115,11 @@ export default function LoginPage() {
             Ainda não tem conta?{' '}
             <Link href="/cadastro" className="font-semibold text-[#0f6e56] hover:underline">
               Criar conta grátis
+            </Link>
+          </p>
+          <p className="mt-3 pt-3 border-t border-[#eeebe3] text-center text-xs text-[#6e7582]">
+            <Link href="/contador/entrar" className="font-semibold text-[#0f6e56] hover:underline">
+              Sou contador — acessar ou cadastrar escritório
             </Link>
           </p>
         </div>

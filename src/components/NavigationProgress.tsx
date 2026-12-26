@@ -30,7 +30,9 @@ function getLabelForPath(pathname: string): string {
   if (pathname.startsWith('/login')) return 'Acessando...';
   if (pathname.startsWith('/cadastro')) return 'Iniciando cadastro...';
   if (pathname.startsWith('/nf/')) return 'Abrindo DANFSE...';
-  if (pathname.startsWith('/contador/')) return 'Abrindo Portal do Contador...';
+  if (pathname.startsWith('/contador/cadastro')) return 'Abrindo cadastro de contador...';
+  if (pathname.startsWith('/contador/entrar')) return 'Acessando Portal do Contador...';
+  if (pathname.startsWith('/contador')) return 'Abrindo Portal do Contador...';
   if (pathname.startsWith('/privacidade')) return 'Abrindo Privacidade...';
   return 'Acessando...';
 }

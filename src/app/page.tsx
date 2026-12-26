@@ -69,6 +69,7 @@ export default async function HomePage() {
             <a href="#facilitadores" className="hover:text-[#14181f]">Facilitadores</a>
             <a href="#verificar-cidade" className="hover:text-[#14181f]">Cidades atendidas</a>
             <a href="#planos" className="hover:text-[#14181f]">Planos</a>
+            <Link href="/contador/entrar" className="hover:text-[#0f6e56] font-semibold">Sou Contador</Link>
             <a href="#suporte" className="hover:text-[#14181f]">Suporte</a>
             <Link href="/privacidade" className="hover:text-[#14181f]">LGPD</Link>
           </nav>
@@ -277,6 +278,34 @@ export default async function HomePage() {
                 </p>
               </div>
               <CityCompatibilityChecker showCta />
+            </div>
+          </div>
+        </section>
+
+        {/* Seção Portal do Contador */}
+        <section id="contadores" className="border-t border-[#e4e1d8] bg-[#ecf6f2] py-14">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="max-w-2xl space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0f6e56]">
+                  Gratuito para escritórios de contabilidade
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#14181f]">
+                  Portal do Contador: todos os seus clientes em um só painel
+                </h2>
+                <p className="text-sm sm:text-base text-[#374151] leading-relaxed">
+                  Chega de cobrar XML por WhatsApp todo início de mês. Cadastre seu escritório gratuitamente, acompanhe o faturamento, alertas de Certificado A1 e teto MEI/Simples, visualize DANFSEs e baixe o ZIP consolidado de toda a carteira.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+                <Link href="/contador/cadastro" className="btn-primary text-sm px-5 min-h-[46px]">
+                  Criar Portal grátis
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+                <Link href="/contador/entrar" className="btn-secondary text-sm px-5 min-h-[46px] bg-white">
+                  Acessar Portal
+                </Link>
+              </div>
             </div>
           </div>
         </section>

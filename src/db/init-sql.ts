@@ -35,6 +35,24 @@ CREATE TABLE IF NOT EXISTS plans (
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS accountants (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  codigo TEXT NOT NULL UNIQUE,
+  nome_escritorio TEXT NOT NULL,
+  documento TEXT NOT NULL,
+  crc TEXT,
+  email TEXT NOT NULL,
+  telefone_whatsapp TEXT,
+  cidade TEXT,
+  uf TEXT,
+  ativo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS accountants_codigo_idx ON accountants(codigo);
+CREATE INDEX IF NOT EXISTS accountants_doc_idx ON accountants(documento);
+
 CREATE TABLE IF NOT EXISTS companies (
   id TEXT PRIMARY KEY,
   cnpj TEXT NOT NULL,
@@ -66,6 +84,7 @@ CREATE TABLE IF NOT EXISTS companies (
   contador_auto_enviar BOOLEAN NOT NULL DEFAULT FALSE,
   contador_ultimo_envio_comp TEXT,
   contador_token TEXT,
+  accountant_id TEXT REFERENCES accountants(id) ON DELETE SET NULL,
   whatsapp_padrao TEXT,
   pix_tipo_chave TEXT,
   pix_chave TEXT,
@@ -298,6 +317,8 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS contador_ultimo_envio_comp TEXT;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS contador_token TEXT;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS cert_alerta_ultimo_nivel INTEGER;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS limite_anual_custom DOUBLE PRECISION;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS accountant_id TEXT REFERENCES accountants(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS companies_accountant_idx ON companies(accountant_id);
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS observacao_padrao_nf TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS informacoes_complementares TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS pix_payload TEXT;

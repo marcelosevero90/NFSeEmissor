@@ -214,3 +214,107 @@ export async function fetchMercadoPagoPreapproval(preapprovalId: string): Promis
     externalReference: String(data.external_reference ?? ''),
   };
 }
+
+export async function createMercadoPagoPixPayment(input: {
+  subscriptionId: string;
+  companyId: string;
+  payerEmail: string;
+  payerName: string;
+  payerDocument?: string | null;
+  planId: string;
+  planName: string;
+  priceCents: number;
+  baseUrl: string;
+}): Promise<{
+  provider: 'mercadopago' | 'sandbox';
+  externalId: string;
+  status: 'pending' | 'active';
+  qrCode: string | null;
+  qrCodeBase64: string | null;
+  ticketUrl: string | null;
+  expiresAt: string | null;
+}> {
+  if (!isMercadoPagoConfigured()) {
+    return {
+      provider: 'sandbox',
+      externalId: `mp_pix_sandbox_${Date.now()}`,
+      status: 'active',
+      qrCode: null,
+      qrCodeBase64: null,
+      ticketUrl: null,
+      expiresAt: null,
+    };
+  }
+
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN!.trim();
+  const isHttps = input.baseUrl.startsWith('https://');
+  const expiresDate = new Date(Date.now() + 30 * 60 * 1000);
+  const docDigits = (input.payerDocument ?? '').replace(/\D/g, '');
+  const isSelfOrTest = input.planId === TEST_PLAN_ID || canAccessTestPlan(input.payerEmail);
+  const safeEmail = isSelfOrTest ? 'pagador.pix@selonfs.com.br' : input.payerEmail;
+  const firstName = (input.payerName || 'Cliente').trim().split(/\s+/)[0] || 'Cliente';
+
+  const payerObj: Record<string, unknown> = {
+    email: safeEmail,
+    first_name: firstName,
+  };
+  if (docDigits.length === 14) {
+    payerObj.identification = { type: 'CNPJ', number: docDigits };
+  } else if (docDigits.length === 11) {
+    payerObj.identification = { type: 'CPF', number: docDigits };
+  }
+
+  const bodyPayload: Record<string, unknown> = {
+    transaction_amount: Number((input.priceCents / 100).toFixed(2)),
+    description: `Selo NFS — Plano ${input.planName} (30 dias)`,
+    payment_method_id: 'pix',
+    external_reference: `${input.subscriptionId}|${input.companyId}|${input.planId}`,
+    date_of_expiration: expiresDate.toISOString(),
+    payer: payerObj,
+  };
+  if (isHttps) {
+    bodyPayload.notification_url = `${input.baseUrl}/api/billing/webhook`;
+  }
+
+  const res = await fetch('https://api.mercadopago.com/v1/payments', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      'X-Idempotency-Key': input.subscriptionId,
+    },
+    body: JSON.stringify(bodyPayload),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Erro ao gerar Pix no Mercado Pago: ${await res.text()}`);
+  }
+
+  const data = (await res.json()) as {
+    id: number | string;
+    date_of_expiration?: string;
+    point_of_interaction?: {
+      transaction_data?: {
+        qr_code?: string;
+        qr_code_base64?: string;
+        ticket_url?: string;
+      };
+    };
+  };
+
+  const txData = data.point_of_interaction?.transaction_data;
+  if (!txData?.qr_code) {
+    throw new Error('O Mercado Pago não retornou o código Pix para este pagamento.');
+  }
+
+  return {
+    provider: 'mercadopago',
+    externalId: String(data.id),
+    status: 'pending',
+    qrCode: txData.qr_code,
+    qrCodeBase64: txData.qr_code_base64 ?? null,
+    ticketUrl: txData.ticket_url ?? null,
+    expiresAt: data.date_of_expiration ?? expiresDate.toISOString(),
+  };
+}

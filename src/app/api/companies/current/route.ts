@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { companies } from '@/db/schema';
+import { companies, accountants } from '@/db/schema';
 import { getAuthContext, logAudit, requireActiveSubscription } from '@/lib/auth';
 import { encryptSecret, randomToken } from '@/lib/crypto';
 import { onlyDigits, formatCnpj } from '@/lib/validators';
@@ -77,6 +77,52 @@ export async function PATCH(req: Request) {
     if (body.gerarContadorToken === true) {
       generatedContadorToken = randomToken(20);
       updates.contadorToken = generatedContadorToken;
+    }
+
+    let linkedAccountant: {
+      id: string;
+      codigo: string;
+      nomeEscritorio: string;
+      documento: string;
+      crc: string | null;
+      email: string;
+      telefoneWhatsapp: string | null;
+      cidade: string | null;
+      uf: string | null;
+    } | null | undefined = undefined;
+    if ('accountantId' in body) {
+      const rawAccId = body.accountantId ? String(body.accountantId).trim() : '';
+      if (!rawAccId) {
+        updates.accountantId = null;
+        linkedAccountant = null;
+      } else {
+        const [acc] = await db
+          .select({
+            id: accountants.id,
+            codigo: accountants.codigo,
+            nomeEscritorio: accountants.nomeEscritorio,
+            documento: accountants.documento,
+            crc: accountants.crc,
+            email: accountants.email,
+            telefoneWhatsapp: accountants.telefoneWhatsapp,
+            cidade: accountants.cidade,
+            uf: accountants.uf,
+          })
+          .from(accountants)
+          .where(and(eq(accountants.id, rawAccId), eq(accountants.ativo, true)))
+          .limit(1);
+        if (!acc) {
+          return NextResponse.json(
+            { error: 'Contador não encontrado ou inativo.' },
+            { status: 404 }
+          );
+        }
+        updates.accountantId = acc.id;
+        linkedAccountant = acc;
+        if (body.syncContadorEmail !== false && !ctx.activeCompany.contadorEmail) {
+          updates.contadorEmail = acc.email;
+        }
+      }
     }
 
     if ('telefone' in body) updates.telefone = onlyDigits(String(body.telefone ?? '')) || null;
@@ -157,6 +203,7 @@ export async function PATCH(req: Request) {
       ok: true,
       certificate: certInfo,
       contadorToken: generatedContadorToken,
+      linkedAccountant,
     });
   } catch (err) {
     console.error('Erro em PATCH /api/companies/current:', err);

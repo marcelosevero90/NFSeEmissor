@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { eq, and, desc, ne, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { users, companies, companyMembers, subscriptions, plans, invoices, auditLogs } from '@/db/schema';
+import { users, companies, companyMembers, subscriptions, plans, invoices, auditLogs, accountants } from '@/db/schema';
 import { newId } from './crypto';
 import { currentCompetencia } from './validators';
 
@@ -75,10 +75,10 @@ export async function getSession(): Promise<SessionPayload | null> {
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (!token) return null;
     const { payload } = await jwtVerify(token, getSessionSecret());
-    if (!payload.userId || !payload.activeCompanyId || !payload.email) return null;
+    if (!payload.userId || !payload.email) return null;
     return {
       userId: String(payload.userId),
-      activeCompanyId: String(payload.activeCompanyId),
+      activeCompanyId: String(payload.activeCompanyId ?? ''),
       email: String(payload.email),
     };
   } catch {
@@ -304,3 +304,63 @@ export async function requireSuperAdmin(): Promise<AuthContext | null> {
   if (!ctx || !ctx.user.isSuperAdmin) return null;
   return ctx;
 }
+
+export interface AccountantContext {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    emailVerifiedAt: Date | null;
+    isSuperAdmin: boolean;
+  };
+  accountant: typeof accountants.$inferSelect;
+  hasOwnCompanies: boolean;
+}
+
+export const getAccountantContext = cache(async (): Promise<AccountantContext | null> => {
+  const session = await getSession();
+  if (!session) return null;
+
+  const db = await getDb();
+  const [[user], [accountant], [memberRow]] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        emailVerifiedAt: users.emailVerifiedAt,
+        isSuperAdmin: users.isSuperAdmin,
+        blockedAt: users.blockedAt,
+      })
+      .from(users)
+      .where(eq(users.id, session.userId))
+      .limit(1),
+    db
+      .select()
+      .from(accountants)
+      .where(and(eq(accountants.userId, session.userId), eq(accountants.ativo, true)))
+      .limit(1),
+    db
+      .select({ id: companyMembers.id })
+      .from(companyMembers)
+      .where(eq(companyMembers.userId, session.userId))
+      .limit(1),
+  ]);
+
+  if (!user || user.blockedAt || !accountant) return null;
+
+  const isSuperAdmin =
+    Boolean(user.isSuperAdmin) || getAdminEmailList().includes(user.email.toLowerCase());
+
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      emailVerifiedAt: user.emailVerifiedAt,
+      isSuperAdmin,
+    },
+    accountant,
+    hasOwnCompanies: Boolean(memberRow),
+  };
+});

@@ -1,5 +1,8 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
+import { eq } from 'drizzle-orm';
+import { getDb } from '@/db';
+import { accountants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth';
 import { getDriveStatus } from '@/lib/storage/drive';
 import { getEmailProvider } from '@/lib/notifications/email';
@@ -13,6 +16,38 @@ export default async function ConfiguracoesPage() {
   const ctx = await getAuthContext();
   if (!ctx) redirect('/login');
   if (ctx.isReadOnly) redirect('/app');
+
+  let linkedAccountant: {
+    id: string;
+    codigo: string;
+    nomeEscritorio: string;
+    documento: string;
+    crc: string | null;
+    email: string;
+    telefoneWhatsapp: string | null;
+    cidade: string | null;
+    uf: string | null;
+  } | null = null;
+
+  if (ctx.activeCompany.accountantId) {
+    const db = await getDb();
+    const [acc] = await db
+      .select({
+        id: accountants.id,
+        codigo: accountants.codigo,
+        nomeEscritorio: accountants.nomeEscritorio,
+        documento: accountants.documento,
+        crc: accountants.crc,
+        email: accountants.email,
+        telefoneWhatsapp: accountants.telefoneWhatsapp,
+        cidade: accountants.cidade,
+        uf: accountants.uf,
+      })
+      .from(accountants)
+      .where(eq(accountants.id, ctx.activeCompany.accountantId))
+      .limit(1);
+    linkedAccountant = acc ?? null;
+  }
 
   return (
     <div className="space-y-6">
@@ -60,6 +95,7 @@ export default async function ConfiguracoesPage() {
             ? ctx.activeCompany.lgpdAceitoEm.toISOString()
             : null,
         }}
+        linkedAccountant={linkedAccountant}
         integrations={{
           drive: getDriveStatus().configured,
           driveMode: getDriveStatus().authMode,
