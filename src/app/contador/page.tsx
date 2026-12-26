@@ -169,7 +169,7 @@ export default async function ContadorPortalHomePage({
         crc: ctx.accountant.crc,
         email: ctx.accountant.email,
       }}
-      userName={ctx.user.name}
+      userName={ctx.accountant.nomeResponsavel || ctx.accountant.nomeEscritorio}
       hasOwnCompanies={ctx.hasOwnCompanies}
       selectedCompetencia={selectedComp}
       availableCompetencias={availableCompetencias}

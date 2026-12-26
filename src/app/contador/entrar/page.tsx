@@ -19,7 +19,7 @@ export default function ContadorEntrarPage() {
     setError('');
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch('/api/contador/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -29,11 +29,7 @@ export default function ContadorEntrarPage() {
         setError(data.error || 'E-mail ou senha incorretos.');
         return;
       }
-      if (data.isAccountant) {
-        router.push('/contador');
-      } else {
-        router.push('/app');
-      }
+      router.push('/contador');
       router.refresh();
     } catch {
       setError('Falha de rede. Tente novamente.');

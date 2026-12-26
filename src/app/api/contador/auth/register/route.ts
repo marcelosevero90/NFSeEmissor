@@ -3,8 +3,8 @@ import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '@/db';
-import { users, accountants } from '@/db/schema';
-import { hashPassword, createSessionCookie, logAudit } from '@/lib/auth';
+import { accountants } from '@/db/schema';
+import { hashPassword, createAccountantSessionCookie, logAudit } from '@/lib/auth';
 import { newId } from '@/lib/crypto';
 import { isValidCnpj, isValidCpf, onlyDigits } from '@/lib/validators';
 
@@ -55,58 +55,49 @@ export async function POST(req: Request) {
     const d = parsed.data;
     const db = await getDb();
 
-    const [existingUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, d.email))
+    // Checa duplicidade APENAS na tabela de contadores (mesmo e-mail pode ser cliente e contador)
+    const [existingAcc] = await db
+      .select({ id: accountants.id })
+      .from(accountants)
+      .where(eq(accountants.email, d.email))
       .limit(1);
 
-    if (existingUser) {
+    if (existingAcc) {
       return NextResponse.json(
-        { error: 'Já existe uma conta cadastrada com este e-mail. Use a tela de login do contador.' },
+        { error: 'Já existe uma conta de contador cadastrada com este e-mail. Use a tela de login do contador.' },
         { status: 409 }
       );
     }
 
-    const userId = newId('usr');
     const accountantId = newId('acc');
     const codigo = await generateUniqueCodigo();
 
-    await db.insert(users).values({
-      id: userId,
-      name: d.name,
-      email: d.email,
-      passwordHash: hashPassword(d.password),
-      emailVerifiedAt: new Date(),
-      isSuperAdmin: false,
-    });
-
     await db.insert(accountants).values({
       id: accountantId,
-      userId,
+      userId: null,
       codigo,
+      nomeResponsavel: d.name,
       nomeEscritorio: d.nomeEscritorio,
       documento: d.documento,
       crc: d.crc || null,
       email: d.email,
+      passwordHash: hashPassword(d.password),
       telefoneWhatsapp: onlyDigits(d.telefoneWhatsapp ?? '') || null,
       cidade: d.cidade || null,
       uf: d.uf?.toUpperCase() || null,
       ativo: true,
     });
 
-    await createSessionCookie({
-      userId,
-      activeCompanyId: '',
+    await createAccountantSessionCookie({
+      accountantId,
       email: d.email,
     });
 
     await logAudit({
-      userId,
       action: 'REGISTER_ACCOUNTANT',
       entity: 'accountant',
       entityId: accountantId,
-      metadata: { codigo, documento: d.documento },
+      metadata: { codigo, documento: d.documento, email: d.email },
     });
 
     return NextResponse.json(

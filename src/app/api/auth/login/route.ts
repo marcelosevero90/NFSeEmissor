@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '@/db';
-import { users, companyMembers, accountants } from '@/db/schema';
+import { users, companyMembers } from '@/db/schema';
 import { verifyPassword, createSessionCookie, logAudit } from '@/lib/auth';
 
 const loginSchema = z.object({
@@ -15,7 +15,10 @@ export async function POST(req: Request) {
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }, { status: 400 });
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' },
+        { status: 400 }
+      );
     }
 
     const db = await getDb();
@@ -36,34 +39,30 @@ export async function POST(req: Request) {
       );
     }
 
-    const [[membership], [accountant]] = await Promise.all([
-      db
-        .select()
-        .from(companyMembers)
-        .where(eq(companyMembers.userId, user.id))
-        .limit(1),
-      db
-        .select({ id: accountants.id })
-        .from(accountants)
-        .where(eq(accountants.userId, user.id))
-        .limit(1),
-    ]);
+    const [membership] = await db
+      .select()
+      .from(companyMembers)
+      .where(eq(companyMembers.userId, user.id))
+      .limit(1);
 
-    if (!membership && !accountant) {
+    if (!membership) {
       return NextResponse.json(
-        { error: 'Nenhuma empresa ou escritório contábil vinculado a este usuário.' },
+        {
+          error:
+            'Nenhuma empresa emissora vinculada a este e-mail. Se você é contador, acesse pelo Portal do Contador.',
+        },
         { status: 403 }
       );
     }
 
     await createSessionCookie({
       userId: user.id,
-      activeCompanyId: membership?.companyId ?? '',
+      activeCompanyId: membership.companyId,
       email: user.email,
     });
 
     await logAudit({
-      companyId: membership?.companyId ?? null,
+      companyId: membership.companyId,
       userId: user.id,
       action: 'LOGIN',
       entity: 'user',
@@ -73,8 +72,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: true,
       emailVerified: Boolean(user.emailVerifiedAt),
-      isAccountant: Boolean(accountant),
-      redirectTo: membership ? '/app' : '/contador',
+      redirectTo: '/app',
     });
   } catch (err) {
     console.error('Erro em /api/auth/login:', err);

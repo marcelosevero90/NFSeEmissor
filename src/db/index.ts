@@ -80,6 +80,10 @@ async function initDatabase(): Promise<AppDatabase> {
           to_regclass('public.accountants') IS NOT NULL AS has_acc,
           EXISTS (
             SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'accountants' AND column_name = 'password_hash'
+          ) AS has_acc_auth,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'companies' AND column_name = 'limite_anual_custom'
           ) AS has_v2,
           (SELECT count(*)::int FROM plans) AS plans_count,
@@ -89,6 +93,7 @@ async function initDatabase(): Promise<AppDatabase> {
         | {
             has_rec?: boolean;
             has_acc?: boolean;
+            has_acc_auth?: boolean;
             has_v2?: boolean;
             plans_count?: number;
             lc_count?: number;
@@ -97,6 +102,7 @@ async function initDatabase(): Promise<AppDatabase> {
       isReady = Boolean(
         row?.has_rec &&
           row?.has_acc &&
+          row?.has_acc_auth &&
           row?.has_v2 &&
           (row?.plans_count ?? 0) > 0 &&
           (row?.lc_count ?? 0) > 0

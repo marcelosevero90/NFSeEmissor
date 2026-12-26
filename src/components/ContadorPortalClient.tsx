@@ -144,7 +144,7 @@ export function ContadorPortalClient(props: {
 
   async function handleLogout() {
     notifyNavigationStart('Saindo...');
-    await fetch('/api/auth/logout', { method: 'POST' });
+    await fetch('/api/contador/auth/logout', { method: 'POST' });
     router.push('/contador/entrar');
     router.refresh();
   }

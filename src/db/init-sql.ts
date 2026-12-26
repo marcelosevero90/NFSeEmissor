@@ -37,12 +37,14 @@ CREATE TABLE IF NOT EXISTS plans (
 
 CREATE TABLE IF NOT EXISTS accountants (
   id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   codigo TEXT NOT NULL UNIQUE,
+  nome_responsavel TEXT NOT NULL DEFAULT '',
   nome_escritorio TEXT NOT NULL,
   documento TEXT NOT NULL,
   crc TEXT,
-  email TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL DEFAULT '',
   telefone_whatsapp TEXT,
   cidade TEXT,
   uf TEXT,
@@ -319,6 +321,10 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS cert_alerta_ultimo_nivel INTEGER;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS limite_anual_custom DOUBLE PRECISION;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS accountant_id TEXT REFERENCES accountants(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS companies_accountant_idx ON companies(accountant_id);
+ALTER TABLE accountants ADD COLUMN IF NOT EXISTS nome_responsavel TEXT NOT NULL DEFAULT '';
+ALTER TABLE accountants ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE accountants ALTER COLUMN user_id DROP NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS accountants_email_unique_idx ON accountants(email);
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS observacao_padrao_nf TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS informacoes_complementares TEXT;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS pix_payload TEXT;

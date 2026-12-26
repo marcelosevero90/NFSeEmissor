@@ -54,15 +54,14 @@ export const accountants = pgTable(
   'accountants',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .unique()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
     codigo: text('codigo').notNull().unique(), // ex: 'CNT-4821'
+    nomeResponsavel: text('nome_responsavel').notNull().default(''),
     nomeEscritorio: text('nome_escritorio').notNull(),
     documento: text('documento').notNull(), // CPF ou CNPJ
     crc: text('crc'),
-    email: text('email').notNull(),
+    email: text('email').notNull().unique(),
+    passwordHash: text('password_hash').notNull().default(''),
     telefoneWhatsapp: text('telefone_whatsapp'),
     cidade: text('cidade'),
     uf: text('uf'),

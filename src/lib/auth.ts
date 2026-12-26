@@ -10,6 +10,7 @@ import { newId } from './crypto';
 import { currentCompetencia } from './validators';
 
 export const SESSION_COOKIE_NAME = 'selonfs_session';
+export const ACCOUNTANT_SESSION_COOKIE_NAME = 'selonfs_accountant_session';
 
 function getSessionSecret(): Uint8Array {
   const secret =
@@ -305,62 +306,82 @@ export async function requireSuperAdmin(): Promise<AuthContext | null> {
   return ctx;
 }
 
+export interface AccountantSessionPayload {
+  accountantId: string;
+  email: string;
+}
+
+export async function createAccountantSessionCookie(
+  payload: AccountantSessionPayload
+): Promise<void> {
+  const token = await new SignJWT({
+    accountantId: payload.accountantId,
+    email: payload.email,
+    scope: 'accountant',
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('14d')
+    .sign(getSessionSecret());
+
+  const cookieStore = await cookies();
+  const isSecure =
+    process.env.VERCEL === '1' ||
+    Boolean(process.env.NEXT_PUBLIC_APP_URL?.trim().startsWith('https://'));
+
+  cookieStore.set(ACCOUNTANT_SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isSecure,
+    path: '/',
+    maxAge: 60 * 60 * 24 * 14,
+  });
+}
+
+export async function clearAccountantSessionCookie(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.delete(ACCOUNTANT_SESSION_COOKIE_NAME);
+}
+
+export async function getAccountantSession(): Promise<AccountantSessionPayload | null> {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(ACCOUNTANT_SESSION_COOKIE_NAME)?.value;
+    if (!token) return null;
+    const { payload } = await jwtVerify(token, getSessionSecret());
+    if (!payload.accountantId || !payload.email) return null;
+    return {
+      accountantId: String(payload.accountantId),
+      email: String(payload.email),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export interface AccountantContext {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    emailVerifiedAt: Date | null;
-    isSuperAdmin: boolean;
-  };
   accountant: typeof accountants.$inferSelect;
   hasOwnCompanies: boolean;
 }
 
 export const getAccountantContext = cache(async (): Promise<AccountantContext | null> => {
-  const session = await getSession();
-  if (!session) return null;
+  const accSession = await getAccountantSession();
+  if (!accSession) return null;
 
   const db = await getDb();
-  const [[user], [accountant], [memberRow]] = await Promise.all([
-    db
-      .select({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        emailVerifiedAt: users.emailVerifiedAt,
-        isSuperAdmin: users.isSuperAdmin,
-        blockedAt: users.blockedAt,
-      })
-      .from(users)
-      .where(eq(users.id, session.userId))
-      .limit(1),
+  const [[accountant], clientSession] = await Promise.all([
     db
       .select()
       .from(accountants)
-      .where(and(eq(accountants.userId, session.userId), eq(accountants.ativo, true)))
+      .where(and(eq(accountants.id, accSession.accountantId), eq(accountants.ativo, true)))
       .limit(1),
-    db
-      .select({ id: companyMembers.id })
-      .from(companyMembers)
-      .where(eq(companyMembers.userId, session.userId))
-      .limit(1),
+    getSession(),
   ]);
 
-  if (!user || user.blockedAt || !accountant) return null;
-
-  const isSuperAdmin =
-    Boolean(user.isSuperAdmin) || getAdminEmailList().includes(user.email.toLowerCase());
+  if (!accountant) return null;
 
   return {
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      emailVerifiedAt: user.emailVerifiedAt,
-      isSuperAdmin,
-    },
     accountant,
-    hasOwnCompanies: Boolean(memberRow),
+    hasOwnCompanies: Boolean(clientSession?.activeCompanyId),
   };
 });

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { accountants, users } from '@/db/schema';
+import { accountants } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth';
 import { onlyDigits } from '@/lib/validators';
 
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
       id: accountants.id,
       codigo: accountants.codigo,
       nomeEscritorio: accountants.nomeEscritorio,
-      nomeResponsavel: users.name,
+      nomeResponsavel: accountants.nomeResponsavel,
       documento: accountants.documento,
       crc: accountants.crc,
       email: accountants.email,
@@ -29,7 +29,6 @@ export async function GET(req: Request) {
       uf: accountants.uf,
     })
     .from(accountants)
-    .innerJoin(users, eq(accountants.userId, users.id))
     .where(eq(accountants.ativo, true))
     .limit(100);
 
@@ -49,7 +48,7 @@ export async function GET(req: Request) {
     .filter((a) => {
       if (norm(a.codigo).includes(q)) return true;
       if (norm(a.nomeEscritorio).includes(q)) return true;
-      if (norm(a.nomeResponsavel).includes(q)) return true;
+      if (a.nomeResponsavel && norm(a.nomeResponsavel).includes(q)) return true;
       if (a.crc && norm(a.crc).includes(q)) return true;
       if (norm(a.email).includes(q)) return true;
       if (digits && a.documento.includes(digits)) return true;
