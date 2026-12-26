@@ -16,16 +16,44 @@ import {
   RefreshCw,
   Ban,
   Settings2,
+  Briefcase,
+  Link2,
+  Unlink,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { NativeDialog } from './NativeDialog';
-import { formatBRL, formatCnpj, formatDateBR, formatDateTimeBR } from '@/lib/validators';
+import { formatBRL, formatCnpj, formatDocument, formatDateBR, formatDateTimeBR } from '@/lib/validators';
 
 interface PlanRow {
   id: string;
   name: string;
   priceCents: number;
   monthlyLimit: number;
+}
+
+interface AccountantSummary {
+  id: string;
+  codigo: string;
+  nomeEscritorio: string;
+  nomeResponsavel: string;
+  email: string;
+  documento: string;
+}
+
+interface AccountantAdminRow {
+  id: string;
+  codigo: string;
+  nomeEscritorio: string;
+  nomeResponsavel: string;
+  documento: string;
+  crc: string | null;
+  email: string;
+  telefoneWhatsapp: string | null;
+  cidade: string | null;
+  uf: string | null;
+  ativo: boolean;
+  clientsCount: number;
+  createdAt: string;
 }
 
 interface CompanyAdminRow {
@@ -38,6 +66,8 @@ interface CompanyAdminRow {
   blockedAt: string | null;
   createdAt: string;
   owner: { id: string; name: string; email: string } | null;
+  accountantId: string | null;
+  accountant: AccountantSummary | null;
   usageMonth: number;
   subscription: {
     id: string;
@@ -93,11 +123,13 @@ interface OverviewData {
     pastDueCompanies: number;
     blockedCompanies: number;
     totalUsers: number;
+    totalAccountants: number;
     totalInvoicesMonth: number;
   };
   plans: PlanRow[];
   companies: CompanyAdminRow[];
   users: UserAdminRow[];
+  accountants: AccountantAdminRow[];
   payments: PaymentAdminRow[];
 }
 
@@ -131,7 +163,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }) {
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'clientes' | 'financeiro' | 'acessos'>('clientes');
+  const [tab, setTab] = useState<'clientes' | 'contadores' | 'financeiro' | 'acessos'>('clientes');
   const [search, setSearch] = useState('');
   const [companyFilter, setCompanyFilter] = useState<string>('todos');
   const [payFilter, setPayFilter] = useState<string>('todos');
@@ -140,6 +172,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
 
   // Dialog gerenciar empresa
   const [editCompany, setEditCompany] = useState<CompanyAdminRow | null>(null);
+  const [accountantSearch, setAccountantSearch] = useState('');
   const [editForm, setEditForm] = useState({
     planId: 'start',
     status: 'active',
@@ -150,8 +183,14 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
     amountReais: '29.90',
     provider: 'pix_manual',
     notes: '',
+    accountantId: '',
   });
   const [savingCompany, setSavingCompany] = useState(false);
+
+  // Dialog vincular clientes a um contador
+  const [linkAccModal, setLinkAccModal] = useState<AccountantAdminRow | null>(null);
+  const [selectedLinkCompanyId, setSelectedLinkCompanyId] = useState('');
+  const [linkingBusy, setLinkingBusy] = useState(false);
 
   // Dialog novo pagamento manual
   const [payModalOpen, setPayModalOpen] = useState(false);
@@ -179,6 +218,9 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
         return;
       }
       setData(json);
+      setLinkAccModal((prev) =>
+        prev ? (json.accountants as AccountantAdminRow[]).find((a) => a.id === prev.id) ?? null : null
+      );
     } catch {
       setError('Falha de rede ao carregar o painel administrativo.');
     } finally {
@@ -192,6 +234,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
 
   function openCompanyEditor(c: CompanyAdminRow) {
     setEditCompany(c);
+    setAccountantSearch('');
     setEditForm({
       planId: c.subscription?.planId ?? 'start',
       status: c.subscription?.status ?? 'trial',
@@ -202,6 +245,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
       amountReais: ((c.subscription?.priceCents ?? 2990) / 100).toFixed(2),
       provider: 'pix_manual',
       notes: '',
+      accountantId: c.accountantId ?? '',
     });
   }
 
@@ -216,6 +260,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
         status: editForm.status,
         monthlyLimit: Number(editForm.monthlyLimit),
         blocked: editForm.blocked,
+        accountantId: editForm.accountantId ? editForm.accountantId : null,
       };
       if (Number(editForm.extendDays) > 0) payload.extendDays = Number(editForm.extendDays);
       if (editForm.recordPayment) {
@@ -314,29 +359,88 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
     await load();
   }
 
+  async function handleLinkClient(companyId: string, accountantId: string | null) {
+    if (!companyId) return;
+    setLinkingBusy(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/companies/${companyId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountantId }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || 'Erro ao atualizar vínculo com contador.');
+        return;
+      }
+      setSelectedLinkCompanyId('');
+      setFeedback(accountantId ? 'Cliente vinculado ao contador.' : 'Vínculo com contador removido.');
+      await load();
+    } catch {
+      setError('Falha de rede ao atualizar vínculo com contador.');
+    } finally {
+      setLinkingBusy(false);
+    }
+  }
+
   const q = search.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, '');
 
   const filteredCompanies = (data?.companies ?? []).filter((c) => {
     const matchesSearch =
       !q ||
       c.razaoSocial.toLowerCase().includes(q) ||
       (c.nomeFantasia ?? '').toLowerCase().includes(q) ||
-      c.cnpj.includes(q.replace(/\D/g, '') || q) ||
-      (c.owner?.email ?? '').toLowerCase().includes(q);
+      c.cnpj.includes(qDigits || q) ||
+      (c.owner?.email ?? '').toLowerCase().includes(q) ||
+      (c.accountant?.nomeEscritorio ?? '').toLowerCase().includes(q) ||
+      (c.accountant?.codigo ?? '').toLowerCase().includes(q) ||
+      (c.accountant?.email ?? '').toLowerCase().includes(q);
     if (!matchesSearch) return false;
     const eff = c.subscription?.effectiveStatus ?? 'pending';
     if (companyFilter === 'pagantes') return eff === 'active';
     if (companyFilter === 'trial') return eff === 'trial';
     if (companyFilter === 'atencao') return ['trial_expired', 'past_due', 'pending', 'cancelled'].includes(eff);
     if (companyFilter === 'bloqueados') return Boolean(c.blockedAt);
+    if (companyFilter === 'com_contador') return Boolean(c.accountantId);
+    if (companyFilter === 'sem_contador') return !c.accountantId;
     return true;
   });
+
+  const filteredAccountants = (data?.accountants ?? []).filter((a) => {
+    if (!q) return true;
+    return (
+      a.nomeEscritorio.toLowerCase().includes(q) ||
+      a.nomeResponsavel.toLowerCase().includes(q) ||
+      a.codigo.toLowerCase().includes(q) ||
+      a.email.toLowerCase().includes(q) ||
+      (a.crc ?? '').toLowerCase().includes(q) ||
+      a.documento.includes(qDigits || q)
+    );
+  });
+
+  const filteredModalAccountants = (() => {
+    const list = data?.accountants ?? [];
+    const aq = accountantSearch.trim().toLowerCase();
+    const aqDigits = aq.replace(/\D/g, '');
+    if (!aq) return list;
+    return list.filter(
+      (a) =>
+        a.id === editForm.accountantId ||
+        a.nomeEscritorio.toLowerCase().includes(aq) ||
+        a.nomeResponsavel.toLowerCase().includes(aq) ||
+        a.codigo.toLowerCase().includes(aq) ||
+        a.email.toLowerCase().includes(aq) ||
+        a.documento.includes(aqDigits || aq)
+    );
+  })();
 
   const filteredPayments = (data?.payments ?? []).filter((p) => {
     const matchesSearch =
       !q ||
       p.companyName.toLowerCase().includes(q) ||
-      p.companyCnpj.includes(q.replace(/\D/g, '') || q) ||
+      p.companyCnpj.includes(qDigits || q) ||
       (p.notes ?? '').toLowerCase().includes(q);
     if (!matchesSearch) return false;
     if (payFilter === 'todos') return true;
@@ -467,9 +571,10 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
 
             {/* Abas e busca */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div role="tablist" aria-label="Seções administrativas" className="inline-flex rounded-lg bg-[#eae7de] p-1 gap-1 w-fit">
+              <div role="tablist" aria-label="Seções administrativas" className="inline-flex flex-wrap rounded-lg bg-[#eae7de] p-1 gap-1 w-fit">
                 {[
                   { id: 'clientes', label: `Clientes (${data.companies.length})` },
+                  { id: 'contadores', label: `Contadores (${data.accountants.length})` },
                   { id: 'financeiro', label: `Financeiro (${data.payments.length})` },
                   { id: 'acessos', label: `Acessos (${data.users.length})` },
                 ].map((t) => (
@@ -478,7 +583,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                     type="button"
                     role="tab"
                     aria-selected={tab === t.id}
-                    onClick={() => setTab(t.id as 'clientes' | 'financeiro' | 'acessos')}
+                    onClick={() => setTab(t.id as 'clientes' | 'contadores' | 'financeiro' | 'acessos')}
                     className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                       tab === t.id
                         ? 'bg-[#ffffff] text-[#14181f] shadow-xs'
@@ -498,7 +603,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar nome, CNPJ ou e-mail..."
+                  placeholder="Buscar empresa, contador, CNPJ, CNT ou e-mail..."
                   className="input-field pl-10 min-h-[42px]"
                 />
               </search>
@@ -514,6 +619,8 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                     ['trial', '7 dias grátis'],
                     ['atencao', 'Expirados / Inadimplentes'],
                     ['bloqueados', 'Bloqueados'],
+                    ['com_contador', 'Com contador'],
+                    ['sem_contador', 'Sem contador'],
                   ].map(([k, lbl]) => (
                     <button
                       key={k}
@@ -538,6 +645,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                           <th scope="col">Empresa / Responsável</th>
                           <th scope="col">Plano</th>
                           <th scope="col">Status</th>
+                          <th scope="col">Contador</th>
                           <th scope="col">Validade</th>
                           <th scope="col">Uso mês</th>
                           <th scope="col">Ações</th>
@@ -546,7 +654,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                       <tbody>
                         {filteredCompanies.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="text-center text-sm text-[#6e7582] py-8">
+                            <td colSpan={7} className="text-center text-sm text-[#6e7582] py-8">
                               Nenhuma empresa encontrada neste filtro.
                             </td>
                           </tr>
@@ -576,6 +684,33 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                               </td>
                               <td data-label="Status">
                                 <AdminStatusBadge status={c.subscription?.effectiveStatus ?? 'pending'} />
+                              </td>
+                              <td data-label="Contador" className="text-xs">
+                                {c.accountant ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openCompanyEditor(c)}
+                                    className="text-left group cursor-pointer"
+                                    title="Clique para alterar ou desvincular contador"
+                                  >
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3] font-mono text-[11px] font-semibold">
+                                      <Briefcase className="w-3 h-3" aria-hidden="true" />
+                                      {c.accountant.codigo}
+                                    </span>
+                                    <span className="block text-[#374151] font-medium mt-0.5 group-hover:underline max-w-[180px] truncate">
+                                      {c.accountant.nomeEscritorio}
+                                    </span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => openCompanyEditor(c)}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#6e7582] hover:text-[#0f6e56] cursor-pointer"
+                                  >
+                                    <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                    Vincular contador
+                                  </button>
+                                )}
                               </td>
                               <td data-label="Validade" className="text-xs text-[#525866] whitespace-nowrap">
                                 {c.subscription ? (
@@ -608,6 +743,100 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                       </tbody>
                     </table>
                   </div>
+                </div>
+              </section>
+            )}
+
+            {/* ABA: CONTADORES */}
+            {tab === 'contadores' && (
+              <section className="card overflow-hidden">
+                <div tabIndex={0} role="region" aria-label="Tabela de contadores cadastrados" className="responsive-table-wrap">
+                  <table className="responsive-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Escritório / Responsável</th>
+                        <th scope="col">Contato</th>
+                        <th scope="col">Clientes vinculados</th>
+                        <th scope="col">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredAccountants.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="text-center text-sm text-[#6e7582] py-8">
+                            Nenhum contador cadastrado encontrado.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredAccountants.map((a) => {
+                          const linked = (data.companies ?? []).filter((c) => c.accountantId === a.id);
+                          const shown = linked.slice(0, 3);
+                          const extra = linked.length - shown.length;
+                          return (
+                            <tr key={a.id}>
+                              <th scope="row" className="text-left font-normal">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-[#14181f]">{a.nomeEscritorio}</span>
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3] font-mono text-[11px] font-semibold">
+                                    {a.codigo}
+                                  </span>
+                                  {!a.ativo && (
+                                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#f1efe8] text-[#525866] border border-[#dcd7cb]">
+                                      Inativo
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-[#525866] mt-0.5">
+                                  {a.nomeResponsavel ? `${a.nomeResponsavel} • ` : ''}
+                                  <span className="font-mono tabular">{formatDocument(a.documento)}</span>
+                                  {a.crc ? ` • CRC ${a.crc}` : ''}
+                                  {a.cidade ? ` • ${a.cidade}${a.uf ? `/${a.uf}` : ''}` : ''}
+                                </p>
+                              </th>
+                              <td data-label="Contato" className="text-xs text-[#374151]">
+                                <div>{a.email}</div>
+                                {a.telefoneWhatsapp && (
+                                  <div className="font-mono text-[#6e7582] mt-0.5">{a.telefoneWhatsapp}</div>
+                                )}
+                              </td>
+                              <td data-label="Clientes vinculados" className="text-xs">
+                                <div className="font-semibold text-[#14181f]">
+                                  {a.clientsCount} {a.clientsCount === 1 ? 'cliente' : 'clientes'}
+                                </div>
+                                {shown.length > 0 ? (
+                                  <div className="text-[#525866] mt-0.5 space-y-0.5">
+                                    {shown.map((lc) => (
+                                      <div key={lc.id} className="truncate max-w-[240px]">
+                                        • {lc.nomeFantasia || lc.razaoSocial}
+                                      </div>
+                                    ))}
+                                    {extra > 0 && (
+                                      <div className="text-[#6e7582] font-medium">+{extra} outro(s)</div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="text-[#6e7582] mt-0.5">Nenhum vínculo ainda</div>
+                                )}
+                              </td>
+                              <td data-label="Ações">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedLinkCompanyId('');
+                                    setLinkAccModal(a);
+                                  }}
+                                  className="btn-secondary min-h-[36px] px-3 text-xs"
+                                >
+                                  <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  Vincular clientes
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </section>
             )}
@@ -906,6 +1135,45 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
             </div>
           </div>
 
+          <div className="p-3.5 rounded-lg bg-[#f4f8f6] border border-[#cde0d8] space-y-2.5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#14181f]">
+              <Briefcase className="w-4 h-4 text-[#0f6e56]" aria-hidden="true" />
+              Contador vinculado (Portal do Contador)
+            </div>
+            {(data?.accountants.length ?? 0) > 0 ? (
+              <>
+                <input
+                  type="search"
+                  value={accountantSearch}
+                  onChange={(e) => setAccountantSearch(e.target.value)}
+                  placeholder="Filtrar por escritório, responsável, código CNT, CPF/CNPJ ou e-mail..."
+                  className="input-field text-xs min-h-[38px]"
+                />
+                <label htmlFor="adm-accountant" className="visually-hidden">Selecionar contador</label>
+                <select
+                  id="adm-accountant"
+                  value={editForm.accountantId}
+                  onChange={(e) => setEditForm((f) => ({ ...f, accountantId: e.target.value }))}
+                  className="input-field text-sm"
+                >
+                  <option value="">— Sem contador vinculado —</option>
+                  {filteredModalAccountants.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nomeEscritorio} ({a.codigo}) — {formatDocument(a.documento)} • {a.email}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-[#525866]">
+                  O vínculo libera acesso imediato de leitura aos XMLs e DANFSEs desta empresa no Portal do Contador.
+                </p>
+              </>
+            ) : (
+              <p className="text-xs text-[#525866]">
+                Nenhum contador cadastrado ainda no Portal do Contador.
+              </p>
+            )}
+          </div>
+
           <label className="flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
             <input
               type="checkbox"
@@ -1078,6 +1346,125 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
             </button>
           </div>
         </form>
+      </NativeDialog>
+
+      {/* Dialog: Vincular clientes ao contador */}
+      <NativeDialog
+        open={Boolean(linkAccModal)}
+        onClose={() => {
+          setSelectedLinkCompanyId('');
+          setLinkAccModal(null);
+        }}
+        title={linkAccModal ? `Gerenciar clientes de ${linkAccModal.nomeEscritorio}` : 'Gerenciar clientes'}
+      >
+        {linkAccModal && (() => {
+          const allComps = data?.companies ?? [];
+          const linkedComps = allComps.filter((c) => c.accountantId === linkAccModal.id);
+          const availableComps = allComps.filter((c) => c.accountantId !== linkAccModal.id);
+          return (
+            <div className="space-y-4">
+              <div className="text-xs text-[#525866] flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3] font-mono font-semibold">
+                  {linkAccModal.codigo}
+                </span>
+                <span>{linkAccModal.email}</span>
+                <span className="font-mono">{formatDocument(linkAccModal.documento)}</span>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6e7582]">
+                  Clientes vinculados ({linkedComps.length})
+                </h3>
+                {linkedComps.length === 0 ? (
+                  <p className="text-xs text-[#6e7582] p-3 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
+                    Nenhum cliente vinculado a este contador ainda.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[#e4e1d8] rounded-lg border border-[#e4e1d8] bg-white max-h-56 overflow-y-auto">
+                    {linkedComps.map((c) => (
+                      <li key={c.id} className="p-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#14181f] truncate">
+                            {c.nomeFantasia || c.razaoSocial}
+                          </p>
+                          <p className="text-xs font-mono text-[#6e7582] truncate">
+                            {formatCnpj(c.cnpj)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={linkingBusy}
+                          onClick={() => handleLinkClient(c.id, null)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#fef3f2] text-[#b42318] border border-[#f5ccc8] cursor-pointer shrink-0 disabled:opacity-50"
+                        >
+                          <Unlink className="w-3.5 h-3.5" aria-hidden="true" />
+                          Desvincular
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (selectedLinkCompanyId) {
+                    handleLinkClient(selectedLinkCompanyId, linkAccModal.id);
+                  }
+                }}
+                className="p-3.5 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] space-y-3"
+              >
+                <label htmlFor="acc-link-company" className="field-label">
+                  Vincular novo cliente a este contador
+                </label>
+                {availableComps.length === 0 ? (
+                  <p className="text-xs text-[#6e7582]">
+                    Todas as empresas cadastradas já estão vinculadas a este contador.
+                  </p>
+                ) : (
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      id="acc-link-company"
+                      value={selectedLinkCompanyId}
+                      onChange={(e) => setSelectedLinkCompanyId(e.target.value)}
+                      className="input-field text-xs flex-1"
+                    >
+                      <option value="">Selecione um cliente...</option>
+                      {availableComps.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nomeFantasia || c.razaoSocial} ({formatCnpj(c.cnpj)})
+                          {c.accountant ? ` [Atual: ${c.accountant.nomeEscritorio}]` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={!selectedLinkCompanyId || linkingBusy}
+                      className="btn-primary text-xs min-h-[40px] shrink-0 disabled:opacity-50"
+                    >
+                      <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      {linkingBusy ? 'Salvando...' : 'Vincular cliente'}
+                    </button>
+                  </div>
+                )}
+              </form>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedLinkCompanyId('');
+                    setLinkAccModal(null);
+                  }}
+                  className="btn-secondary text-sm"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </NativeDialog>
 
       {/* Dialog: Link de redefinição de senha */}

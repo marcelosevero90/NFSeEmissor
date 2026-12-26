@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, desc } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '@/db';
-import { companies, subscriptions, plans, payments } from '@/db/schema';
+import { companies, subscriptions, plans, payments, accountants } from '@/db/schema';
 import { requireSuperAdmin, logAudit } from '@/lib/auth';
 import { newId } from '@/lib/crypto';
 
@@ -16,6 +16,8 @@ const schema = z.object({
   amountCents: z.coerce.number().int().min(0).optional(),
   provider: z.enum(['mercadopago', 'pix_manual', 'boleto', 'sandbox']).optional(),
   notes: z.string().max(300).optional(),
+  accountantId: z.string().nullable().optional(),
+  syncContadorEmail: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -45,6 +47,35 @@ export async function PATCH(
   }
 
   const now = new Date();
+
+  if (d.accountantId !== undefined) {
+    const trimmed = d.accountantId === null ? '' : d.accountantId.trim();
+    if (!trimmed) {
+      await db
+        .update(companies)
+        .set({ accountantId: null, updatedAt: now })
+        .where(eq(companies.id, companyId));
+    } else {
+      const [acc] = await db
+        .select()
+        .from(accountants)
+        .where(eq(accountants.id, trimmed))
+        .limit(1);
+      if (!acc) {
+        return NextResponse.json({ error: 'Contador não encontrado.' }, { status: 404 });
+      }
+      await db
+        .update(companies)
+        .set({
+          accountantId: acc.id,
+          ...(d.syncContadorEmail !== false && !company.contadorEmail
+            ? { contadorEmail: acc.email }
+            : {}),
+          updatedAt: now,
+        })
+        .where(eq(companies.id, companyId));
+    }
+  }
 
   if (typeof d.blocked === 'boolean') {
     await db

@@ -9,6 +9,7 @@ import {
   plans,
   payments,
   invoices,
+  accountants,
 } from '@/db/schema';
 import { requireSuperAdmin } from '@/lib/auth';
 import { currentCompetencia } from '@/lib/validators';
@@ -32,6 +33,7 @@ export async function GET() {
     allPlans,
     allPayments,
     monthInvoices,
+    allAccountants,
   ] = await Promise.all([
     db
       .select({
@@ -57,11 +59,24 @@ export async function GET() {
       })
       .from(invoices)
       .where(and(eq(invoices.competencia, comp), ne(invoices.status, 'cancelada'))),
+    db.select().from(accountants).orderBy(asc(accountants.nomeEscritorio)),
   ]);
 
   const planMap = new Map(allPlans.map((p) => [p.id, p]));
   const userMap = new Map(allUsers.map((u) => [u.id, u]));
   const companyMap = new Map(allCompanies.map((c) => [c.id, c]));
+  const accountantMap = new Map(allAccountants.map((a) => [a.id, a]));
+
+  // Contagem de clientes vinculados por contador
+  const clientsCountByAccountant = new Map<string, number>();
+  for (const c of allCompanies) {
+    if (c.accountantId) {
+      clientsCountByAccountant.set(
+        c.accountantId,
+        (clientsCountByAccountant.get(c.accountantId) ?? 0) + 1
+      );
+    }
+  }
 
   // Assinatura mais recente por empresa
   const latestSubByCompany = new Map<string, (typeof allSubs)[number]>();
@@ -103,6 +118,7 @@ export async function GET() {
     const sub = latestSubByCompany.get(c.id) ?? null;
     const plan = sub ? planMap.get(sub.planId) : null;
     const owner = ownerByCompany.get(c.id) ?? null;
+    const acc = c.accountantId ? accountantMap.get(c.accountantId) ?? null : null;
     const usageMonth = invoiceCountByCompany.get(c.id) ?? 0;
 
     let daysRemaining: number | null = null;
@@ -145,6 +161,17 @@ export async function GET() {
       blockedAt: c.blockedAt ? c.blockedAt.toISOString() : null,
       createdAt: c.createdAt.toISOString(),
       owner,
+      accountantId: c.accountantId ?? null,
+      accountant: acc
+        ? {
+            id: acc.id,
+            codigo: acc.codigo,
+            nomeEscritorio: acc.nomeEscritorio,
+            nomeResponsavel: acc.nomeResponsavel,
+            email: acc.email,
+            documento: acc.documento,
+          }
+        : null,
       usageMonth,
       subscription: sub
         ? {
@@ -207,6 +234,22 @@ export async function GET() {
     companiesCount: companiesCountByUser.get(u.id) ?? 0,
   }));
 
+  const accountantRows = allAccountants.map((a) => ({
+    id: a.id,
+    codigo: a.codigo,
+    nomeEscritorio: a.nomeEscritorio,
+    nomeResponsavel: a.nomeResponsavel,
+    documento: a.documento,
+    crc: a.crc,
+    email: a.email,
+    telefoneWhatsapp: a.telefoneWhatsapp,
+    cidade: a.cidade,
+    uf: a.uf,
+    ativo: a.ativo,
+    clientsCount: clientsCountByAccountant.get(a.id) ?? 0,
+    createdAt: a.createdAt.toISOString(),
+  }));
+
   return NextResponse.json({
     competencia: comp,
     kpis: {
@@ -220,6 +263,7 @@ export async function GET() {
       pastDueCompanies,
       blockedCompanies,
       totalUsers: allUsers.length,
+      totalAccountants: allAccountants.length,
       totalInvoicesMonth: monthInvoices.length,
     },
     plans: allPlans.map((p) => ({
@@ -230,6 +274,7 @@ export async function GET() {
     })),
     companies: companyRows,
     users: userRows,
+    accountants: accountantRows,
     payments: paymentRows,
   });
 }
