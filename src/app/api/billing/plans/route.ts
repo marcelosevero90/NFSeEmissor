@@ -28,6 +28,7 @@ export async function GET() {
 
     const mapped = list.map((p) => ({
       ...p,
+      osAgendaAddonCents: p.osAgendaAddonCents ?? 0,
       isTestOnly: false,
       features: JSON.parse(p.featuresJson) as string[],
     }));
@@ -42,6 +43,7 @@ export async function GET() {
       if (testPlan) {
         mapped.unshift({
           ...testPlan,
+          osAgendaAddonCents: testPlan.osAgendaAddonCents ?? 0,
           isTestOnly: true,
           features: JSON.parse(testPlan.featuresJson) as string[],
         });
@@ -54,6 +56,7 @@ export async function GET() {
           planName: ctx.subscription.planName,
           status: ctx.subscription.status,
           monthlyLimit: ctx.subscription.monthlyLimit,
+          includeOsAgenda: Boolean(ctx.subscription.includeOsAgenda || ctx.subscription.status === 'trial'),
           priceCents: ctx.subscription.priceCents,
           currentPeriodEnd: new Date(ctx.subscription.currentPeriodEnd).toISOString(),
           isExpired: ctx.isSubscriptionExpired,
@@ -97,6 +100,7 @@ export async function GET() {
           planName: ctx.subscription.planName,
           status: ctx.subscription.status,
           monthlyLimit: ctx.subscription.monthlyLimit,
+          includeOsAgenda: Boolean(ctx.subscription.includeOsAgenda || ctx.subscription.status === 'trial'),
           priceCents: ctx.subscription.priceCents,
           currentPeriodEnd: new Date(ctx.subscription.currentPeriodEnd).toISOString(),
           isExpired: ctx.isSubscriptionExpired,
@@ -106,6 +110,7 @@ export async function GET() {
     return NextResponse.json({
       plans: fallbackList.map((p) => ({
         ...p,
+        osAgendaAddonCents: p.osAgendaAddonCents ?? 0,
         isTestOnly: p.id === TEST_PLAN_ID,
         features: JSON.parse(p.featuresJson) as string[],
       })),

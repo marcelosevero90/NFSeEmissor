@@ -57,6 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         trialDaysRemaining: ctx.trialDaysRemaining,
         isSubscriptionExpired: ctx.isSubscriptionExpired,
         isReadOnly: ctx.isReadOnly,
+        hasOsAgenda: ctx.hasOsAgenda,
         usageThisMonth: ctx.usageThisMonth,
       }}
     >

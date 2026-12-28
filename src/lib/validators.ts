@@ -219,6 +219,8 @@ export const servicePresetSchema = z.object({
 export const emitInvoiceSchema = z.object({
   customerId: z.string().min(1, 'Selecione o cliente.'),
   servicePresetId: z.string().optional().nullable(),
+  serviceOrderId: z.string().optional().nullable(),
+  appointmentId: z.string().optional().nullable(),
   codigoLc116: z.string().trim().min(2, 'Informe o código LC 116.'),
   codigoNbs: z.string().trim().optional().nullable(),
   discriminacao: z.string().trim().min(5, 'Descreva o serviço prestado.'),
@@ -268,4 +270,77 @@ export const recurringInvoiceSchema = z.object({
   enviarEmail: z.boolean().default(true),
   enviarWhatsapp: z.boolean().default(true),
   ativo: z.boolean().default(true),
+});
+
+export const staffMemberSchema = z.object({
+  nome: z.string().trim().min(2, 'Informe o nome do profissional.'),
+  cargo: z.string().trim().max(80).optional().nullable(),
+  email: z.string().trim().email('E-mail inválido.').optional().or(z.literal('')).nullable(),
+  telefoneWhatsapp: z.string().trim().max(30).optional().nullable(),
+  corAgenda: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Cor inválida.')
+    .default('#0f6e56'),
+  isOwner: z.boolean().default(false),
+  ativo: z.boolean().default(true),
+  portalEnabled: z.boolean().default(false),
+  portalPassword: z.string().optional().nullable(),
+});
+
+export const serviceOrderSchema = z.object({
+  customerId: z.string().min(1, 'Selecione o cliente.'),
+  staffMemberId: z.string().optional().nullable(),
+  servicePresetId: z.string().optional().nullable(),
+  titulo: z.string().trim().min(2, 'Informe o título da ordem de serviço.').max(140),
+  codigoLc116: z.string().trim().min(2, 'Informe o código LC 116.'),
+  codigoNbs: z.string().trim().optional().nullable(),
+  discriminacao: z.string().trim().min(5, 'Descreva o serviço a ser realizado.'),
+  observacoesTecnicas: z.string().trim().max(2000).optional().nullable(),
+  informacoesComplementares: z.string().trim().max(2000).optional().nullable(),
+  valorServicos: z.coerce.number().min(0, 'Valor inválido.').default(0),
+  aliquotaIss: z.coerce.number().min(0).max(5).default(2),
+  issRetido: z.boolean().default(false),
+  aliquotaIr: z.coerce.number().min(0).max(20).default(0),
+  aliquotaPis: z.coerce.number().min(0).max(10).default(0),
+  aliquotaCofins: z.coerce.number().min(0).max(10).default(0),
+  aliquotaCsll: z.coerce.number().min(0).max(10).default(0),
+  aliquotaInss: z.coerce.number().min(0).max(20).default(0),
+  status: z
+    .enum(['aberta', 'agendada', 'em_andamento', 'concluida', 'faturada', 'cancelada'])
+    .default('aberta'),
+  prioridade: z.enum(['baixa', 'normal', 'alta', 'urgente']).default('normal'),
+  dataPrevista: z.string().optional().nullable(),
+  agendarInicioEm: z.string().optional().nullable(),
+  agendarFimEm: z.string().optional().nullable(),
+  localAtendimento: z.string().trim().max(200).optional().nullable(),
+});
+
+export const appointmentSchema = z.object({
+  customerId: z.string().min(1, 'Selecione o cliente.'),
+  staffMemberId: z.string().optional().nullable(),
+  serviceOrderId: z.string().optional().nullable(),
+  servicePresetId: z.string().optional().nullable(),
+  titulo: z.string().trim().min(2, 'Informe o título do atendimento.').max(140),
+  descricaoServico: z.string().trim().min(3, 'Informe a descrição do serviço.'),
+  codigoLc116: z.string().trim().optional().nullable(),
+  codigoNbs: z.string().trim().optional().nullable(),
+  valorEstimado: z.coerce.number().min(0).default(0),
+  localAtendimento: z.string().trim().max(240).optional().nullable(),
+  inicioEm: z.string().min(1, 'Informe a data e hora de início.'),
+  fimEm: z.string().min(1, 'Informe a data e hora de término.'),
+  status: z
+    .enum(['agendado', 'confirmado', 'em_atendimento', 'concluido', 'cancelado', 'nao_compareceu'])
+    .default('agendado'),
+  observacoes: z.string().trim().max(1500).optional().nullable(),
+  criarOs: z.boolean().optional(),
+});
+
+export const agendaSettingsSchema = z.object({
+  agendaReminderEnabled: z.boolean(),
+  agendaReminderDaysBefore: z.coerce.number().int().min(0).max(30),
+  agendaReminderSendEmail: z.boolean(),
+  agendaReminderSendWhatsapp: z.boolean(),
+  agendaDailyDigestEnabled: z.boolean(),
+  agendaReminderCustomNote: z.string().trim().max(500).optional().nullable(),
 });

@@ -43,6 +43,7 @@ export const plans = pgTable('plans', {
   name: text('name').notNull(),
   tagline: text('tagline').notNull(),
   priceCents: integer('price_cents').notNull(),
+  osAgendaAddonCents: integer('os_agenda_addon_cents').default(0).notNull(),
   monthlyLimit: integer('monthly_limit').notNull(),
   featuresJson: text('features_json').notNull(),
   recommended: boolean('recommended').default(false).notNull(),
@@ -116,6 +117,13 @@ export const companies = pgTable(
     pixIncluirPadrao: boolean('pix_incluir_padrao').notNull().default(false),
     observacaoPadrao: text('observacao_padrao'),
     limiteAnualCustom: doublePrecision('limite_anual_custom'),
+    agendaReminderEnabled: boolean('agenda_reminder_enabled').default(true).notNull(),
+    agendaReminderDaysBefore: integer('agenda_reminder_days_before').default(1).notNull(),
+    agendaReminderSendEmail: boolean('agenda_reminder_send_email').default(true).notNull(),
+    agendaReminderSendWhatsapp: boolean('agenda_reminder_send_whatsapp').default(true).notNull(),
+    agendaDailyDigestEnabled: boolean('agenda_daily_digest_enabled').default(true).notNull(),
+    agendaReminderCustomNote: text('agenda_reminder_custom_note'),
+    agendaLastDigestDate: text('agenda_last_digest_date'),
     lgpdAceitoEm: timestamp('lgpd_aceito_em', { withTimezone: true }),
     lgpdVersao: text('lgpd_versao').notNull().default('2026.1'),
     blockedAt: timestamp('blocked_at', { withTimezone: true }),
@@ -162,6 +170,7 @@ export const subscriptions = pgTable(
     externalId: text('external_id'),
     initPointUrl: text('init_point_url'),
     monthlyLimit: integer('monthly_limit').notNull(),
+    includeOsAgenda: boolean('include_os_agenda').default(false).notNull(),
     currentPeriodStart: timestamp('current_period_start', { withTimezone: true }).notNull(),
     currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -391,3 +400,117 @@ export const municipalConvenioCache = pgTable('municipal_convenio_cache', {
   mensagem: text('mensagem'),
   checkedAt: timestamp('checked_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const platformSettings = pgTable('platform_settings', {
+  id: text('id').primaryKey(), // 'default'
+  notifyWhatsappNumber: text('notify_whatsapp_number'),
+  notifySenderName: text('notify_sender_name').notNull().default('Selo NFS Notificações'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const staffMembers = pgTable(
+  'staff_members',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    nome: text('nome').notNull(),
+    cargo: text('cargo'),
+    email: text('email'),
+    telefoneWhatsapp: text('telefone_whatsapp'),
+    corAgenda: text('cor_agenda').notNull().default('#0f6e56'),
+    isOwner: boolean('is_owner').notNull().default(false),
+    ativo: boolean('ativo').notNull().default(true),
+    portalEnabled: boolean('portal_enabled').notNull().default(false),
+    passwordHash: text('password_hash'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('staff_members_company_idx').on(table.companyId),
+    index('staff_members_email_idx').on(table.email),
+  ]
+);
+
+export const serviceOrders = pgTable(
+  'service_orders',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    numero: integer('numero').notNull(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    staffMemberId: text('staff_member_id').references(() => staffMembers.id, {
+      onDelete: 'set null',
+    }),
+    servicePresetId: text('service_preset_id'),
+    titulo: text('titulo').notNull(),
+    codigoLc116: text('codigo_lc116').notNull(),
+    codigoNbs: text('codigo_nbs'),
+    discriminacao: text('discriminacao').notNull(),
+    observacoesTecnicas: text('observacoes_tecnicas'),
+    informacoesComplementares: text('informacoes_complementares'),
+    valorServicos: doublePrecision('valor_servicos').notNull().default(0),
+    aliquotaIss: doublePrecision('aliquota_iss').notNull().default(2.0),
+    issRetido: boolean('iss_retido').notNull().default(false),
+    aliquotaIr: doublePrecision('aliquota_ir').notNull().default(0),
+    aliquotaPis: doublePrecision('aliquota_pis').notNull().default(0),
+    aliquotaCofins: doublePrecision('aliquota_cofins').notNull().default(0),
+    aliquotaCsll: doublePrecision('aliquota_csll').notNull().default(0),
+    aliquotaInss: doublePrecision('aliquota_inss').notNull().default(0),
+    status: text('status').notNull().default('aberta'), // 'aberta' | 'agendada' | 'em_andamento' | 'concluida' | 'faturada' | 'cancelada'
+    prioridade: text('prioridade').notNull().default('normal'), // 'baixa' | 'normal' | 'alta' | 'urgente'
+    dataPrevista: timestamp('data_prevista', { withTimezone: true }),
+    concluidaEm: timestamp('concluida_em', { withTimezone: true }),
+    invoiceId: text('invoice_id').references(() => invoices.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('service_orders_company_idx').on(table.companyId),
+    index('service_orders_status_idx').on(table.companyId, table.status),
+  ]
+);
+
+export const appointments = pgTable(
+  'appointments',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id')
+      .notNull()
+      .references(() => companies.id, { onDelete: 'cascade' }),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    staffMemberId: text('staff_member_id').references(() => staffMembers.id, {
+      onDelete: 'set null',
+    }),
+    serviceOrderId: text('service_order_id').references(() => serviceOrders.id, {
+      onDelete: 'set null',
+    }),
+    servicePresetId: text('service_preset_id'),
+    titulo: text('titulo').notNull(),
+    descricaoServico: text('descricao_servico').notNull(),
+    codigoLc116: text('codigo_lc116'),
+    codigoNbs: text('codigo_nbs'),
+    valorEstimado: doublePrecision('valor_estimado').notNull().default(0),
+    localAtendimento: text('local_atendimento'),
+    inicioEm: timestamp('inicio_em', { withTimezone: true }).notNull(),
+    fimEm: timestamp('fim_em', { withTimezone: true }).notNull(),
+    status: text('status').notNull().default('agendado'), // 'agendado' | 'confirmado' | 'em_atendimento' | 'concluido' | 'cancelado' | 'nao_compareceu'
+    observacoes: text('observacoes'),
+    reminderEmailSentAt: timestamp('reminder_email_sent_at', { withTimezone: true }),
+    reminderWhatsappSentAt: timestamp('reminder_whatsapp_sent_at', { withTimezone: true }),
+    invoiceId: text('invoice_id').references(() => invoices.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('appointments_company_inicio_idx').on(table.companyId, table.inicioEm),
+    index('appointments_staff_inicio_idx').on(table.staffMemberId, table.inicioEm),
+  ]
+);

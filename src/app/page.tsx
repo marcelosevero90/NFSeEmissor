@@ -16,13 +16,17 @@ import {
   QrCode,
   CalendarClock,
   TrendingUp,
+  ClipboardList,
+  CalendarDays,
+  UsersRound,
+  BellRing,
 } from 'lucide-react';
 import { getDb } from '@/db';
 import { plans } from '@/db/schema';
 import { SEED_PLANS } from '@/db/seed';
 import { BrandLogo } from '@/components/BrandLogo';
 import { CityCompatibilityChecker } from '@/components/CityCompatibilityChecker';
-import { formatBRL } from '@/lib/validators';
+import { PricingPlansSection } from '@/components/PricingPlansSection';
 import {
   SUPPORT_WHATSAPP_DISPLAY,
   SUPPORT_WHATSAPP_URL,
@@ -39,6 +43,7 @@ export default async function HomePage() {
     name: string;
     tagline: string;
     priceCents: number;
+    osAgendaAddonCents: number;
     monthlyLimit: number;
     featuresJson: string;
     recommended: boolean;
@@ -70,6 +75,7 @@ export default async function HomePage() {
             <a href="#verificar-cidade" className="hover:text-[#14181f]">Cidades atendidas</a>
             <a href="#planos" className="hover:text-[#14181f]">Planos</a>
             <Link href="/contador/entrar" className="hover:text-[#0f6e56] font-semibold">Sou Contador</Link>
+            <Link href="/equipe/entrar" className="hover:text-[#0f6e56]">Sou Funcionário</Link>
             <a href="#suporte" className="hover:text-[#14181f]">Suporte</a>
             <Link href="/privacidade" className="hover:text-[#14181f]">LGPD</Link>
           </nav>
@@ -247,6 +253,21 @@ export default async function HomePage() {
                 title: 'Certificado A1 monitorado e LGPD',
                 desc: 'Alertas automáticos antes de o Certificado A1 vencer, criptografia AES-256 e autopreenchimento por CNPJ/CEP.',
               },
+              {
+                icon: ClipboardList,
+                title: 'Ordens de Serviço (opcional)',
+                desc: 'Crie OS pelo celular com cliente, serviço, valor e impostos prontos. Ao concluir, emita a NFS-e em 1 clique.',
+              },
+              {
+                icon: CalendarDays,
+                title: 'Agenda da equipe + Lembretes',
+                desc: 'Agenda por funcionário (ou sozinho) com visão por período, lembrete automático X dias antes e resumo diário.',
+              },
+              {
+                icon: UsersRound,
+                title: 'Painel exclusivo do funcionário',
+                desc: 'Cada profissional acessa somente a própria agenda pelo celular para acompanhar e concluir atendimentos.',
+              },
             ].map((feat) => {
               const Icon = feat.icon;
               return (
@@ -259,6 +280,48 @@ export default async function HomePage() {
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        {/* Destaque Módulo OS + Agenda */}
+        <section className="border-t border-[#e4e1d8] bg-[#ffffff] py-14">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="grid lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-7 space-y-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]">
+                  <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                  Novo módulo opcional integrado
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#14181f]">
+                  Ordens de Serviço + Agenda da Equipe ligadas direto à NFS-e
+                </h2>
+                <p className="text-sm sm:text-base text-[#525866] leading-relaxed">
+                  Precisa organizar atendimentos antes de emitir a nota? Adicione ao seu plano a partir de <strong>+R$ 20,00/mês</strong> (Start com OS e Agenda por <strong>R$ 49,90</strong>). O cliente recebe lembrete automático, seu funcionário vê só a própria agenda e, ao concluir o serviço, você emite a nota fiscal já preenchida.
+                </p>
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <Link href="/cadastro?plano=trial" className="btn-primary text-sm min-h-[44px]">
+                    Testar tudo por 7 dias grátis
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                  <Link href="/equipe/entrar" className="btn-secondary text-sm min-h-[44px]">
+                    Acesso de Funcionário
+                  </Link>
+                </div>
+              </div>
+              <div className="lg:col-span-5 grid grid-cols-2 gap-3 text-xs">
+                {[
+                  { title: 'OS mobile', sub: 'Status em 1 toque e dados fiscais prontos' },
+                  { title: 'Visão por período', sub: 'Dia, semana ou De/Até de toda a equipe' },
+                  { title: 'Lembrete X dias antes', sub: 'E-mail automático + WhatsApp pronto' },
+                  { title: 'Resumo diário', sub: '1x por dia para o dono e cada funcionário' },
+                ].map((c) => (
+                  <div key={c.title} className="p-4 rounded-xl bg-[#faf9f5] border border-[#e4e1d8]">
+                    <p className="font-bold text-[#14181f] text-sm">{c.title}</p>
+                    <p className="text-[#525866] mt-1 leading-relaxed">{c.sub}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -339,54 +402,7 @@ export default async function HomePage() {
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
             </div>
-            <div className="grid md:grid-cols-3 gap-5">
-              {planRows.map((plan) => {
-                const features = JSON.parse(plan.featuresJson) as string[];
-                return (
-                  <div
-                    key={plan.id}
-                    className={`rounded-xl p-6 flex flex-col border ${
-                      plan.recommended
-                        ? 'border-[#0f6e56] bg-[#fafdfb] ring-1 ring-[#0f6e56]'
-                        : 'border-[#e4e1d8] bg-[#ffffff]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <h3 className="text-lg font-bold">{plan.name}</h3>
-                      {plan.recommended && (
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56]">
-                          Mais usado
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#525866] min-h-[36px] mb-4">{plan.tagline}</p>
-                    <div className="mb-5">
-                      <span className="text-3xl font-bold font-mono tabular text-[#14181f]">
-                        {formatBRL(plan.priceCents / 100)}
-                      </span>
-                      <span className="text-xs text-[#6e7582]"> / mês</span>
-                      <p className="text-xs font-semibold text-[#0f6e56] mt-1 font-mono tabular">
-                        Até {plan.monthlyLimit} NFS-e por mês
-                      </p>
-                    </div>
-                    <ul className="space-y-2.5 text-sm text-[#374151] flex-1 mb-6">
-                      {features.map((f) => (
-                        <li key={f} className="flex items-start gap-2">
-                          <Check className="w-4 h-4 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
-                          <span>{f}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <Link
-                      href={`/cadastro?plano=${plan.id}`}
-                      className={plan.recommended ? 'btn-primary w-full text-sm' : 'btn-secondary w-full text-sm'}
-                    >
-                      Começar com {plan.name}
-                    </Link>
-                  </div>
-                );
-              })}
-            </div>
+            <PricingPlansSection plans={planRows} />
           </div>
         </section>
         {/* Suporte */}
@@ -459,6 +475,7 @@ export default async function HomePage() {
           </div>
           <div className="flex flex-wrap gap-5 text-xs font-medium">
             <Link href="/privacidade" className="hover:text-[#14181f]">Política de Privacidade e LGPD</Link>
+            <Link href="/equipe/entrar" className="hover:text-[#14181f]">Painel do Funcionário</Link>
             <Link href="/planos" className="hover:text-[#14181f]">Planos</Link>
             <Link href="/login" className="hover:text-[#14181f]">Entrar</Link>
             <Link href="/cadastro" className="hover:text-[#14181f]">Criar conta</Link>

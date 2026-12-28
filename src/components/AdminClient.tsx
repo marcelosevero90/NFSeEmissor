@@ -19,6 +19,9 @@ import {
   Briefcase,
   Link2,
   Unlink,
+  BellRing,
+  MessageCircle,
+  Send,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { NativeDialog } from './NativeDialog';
@@ -78,6 +81,7 @@ interface CompanyAdminRow {
     effectiveStatus: string;
     provider: string;
     monthlyLimit: number;
+    includeOsAgenda?: boolean;
     currentPeriodEnd: string;
     daysRemaining: number | null;
   } | null;
@@ -127,6 +131,11 @@ interface OverviewData {
     totalInvoicesMonth: number;
   };
   plans: PlanRow[];
+  platformSettings?: {
+    id: string;
+    notifyWhatsappNumber: string | null;
+    notifySenderName: string;
+  };
   companies: CompanyAdminRow[];
   users: UserAdminRow[];
   accountants: AccountantAdminRow[];
@@ -163,12 +172,34 @@ const PROVIDER_LABEL: Record<string, string> = {
 export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }) {
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'clientes' | 'contadores' | 'financeiro' | 'acessos'>('clientes');
+  const [tab, setTab] = useState<'clientes' | 'contadores' | 'notificacoes' | 'financeiro' | 'acessos'>('clientes');
   const [search, setSearch] = useState('');
   const [companyFilter, setCompanyFilter] = useState<string>('todos');
   const [payFilter, setPayFilter] = useState<string>('todos');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+
+  // Configurações e fila de notificações globais
+  const [notifyPhone, setNotifyPhone] = useState('');
+  const [notifySenderName, setNotifySenderName] = useState('Selo NFS Notificações');
+  const [savingNotify, setSavingNotify] = useState(false);
+  const [runningCron, setRunningCron] = useState(false);
+  const [reminderQueue, setReminderQueue] = useState<
+    Array<{
+      id: string;
+      companyName: string;
+      customerName: string;
+      customerPhone: string | null;
+      customerEmail: string | null;
+      staffName: string | null;
+      titulo: string;
+      inicioEm: string;
+      daysBeforeConfig: number;
+      reminderEmailSentAt: string | null;
+      reminderWhatsappSentAt: string | null;
+      whatsappUrl: string;
+    }>
+  >([]);
 
   // Dialog gerenciar empresa
   const [editCompany, setEditCompany] = useState<CompanyAdminRow | null>(null);
@@ -178,6 +209,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
     status: 'active',
     monthlyLimit: 20,
     extendDays: 0,
+    includeOsAgenda: false,
     blocked: false,
     recordPayment: false,
     amountReais: '29.90',
@@ -218,6 +250,10 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
         return;
       }
       setData(json);
+      if (json.platformSettings) {
+        setNotifyPhone(json.platformSettings.notifyWhatsappNumber ?? '');
+        setNotifySenderName(json.platformSettings.notifySenderName ?? 'Selo NFS Notificações');
+      }
       setLinkAccModal((prev) =>
         prev ? (json.accountants as AccountantAdminRow[]).find((a) => a.id === prev.id) ?? null : null
       );
@@ -228,9 +264,78 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
     }
   }, []);
 
+  const loadReminders = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/reminders', { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = await res.json();
+      setReminderQueue(json.queue ?? []);
+      if (json.settings) {
+        setNotifyPhone(json.settings.notifyWhatsappNumber ?? '');
+        setNotifySenderName(json.settings.notifySenderName ?? 'Selo NFS Notificações');
+      }
+    } catch {
+      // ignora erro transitório
+    }
+  }, []);
+
   useEffect(() => {
     load();
-  }, [load]);
+    loadReminders();
+  }, [load, loadReminders]);
+
+  async function handleSaveNotifySettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingNotify(true);
+    setError('');
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          notifyWhatsappNumber: notifyPhone || null,
+          notifySenderName: notifySenderName.trim() || 'Selo NFS Notificações',
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || 'Erro ao salvar telefone remetente.');
+        return;
+      }
+      setFeedback('Número genérico de notificações salvo!');
+      await loadReminders();
+    } finally {
+      setSavingNotify(false);
+    }
+  }
+
+  async function handleRunDailyCron() {
+    setRunningCron(true);
+    setError('');
+    try {
+      const res = await fetch('/api/cron/daily', { method: 'POST' });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || 'Erro ao disparar rotinas diárias.');
+        return;
+      }
+      setFeedback(
+        `Rotina executada: ${d.agendaRemindersSent ?? 0} lembrete(s) de agenda, ${d.agendaDigestsSent ?? 0} resumo(s) diário(s), ${d.certAlertsSent ?? 0} alerta(s) de Certificado.`
+      );
+      await loadReminders();
+    } finally {
+      setRunningCron(false);
+    }
+  }
+
+  async function handleMarkReminderWaSent(appointmentId: string) {
+    await fetch('/api/admin/reminders', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ appointmentId, markWhatsappSent: true }),
+    });
+    await loadReminders();
+  }
 
   function openCompanyEditor(c: CompanyAdminRow) {
     setEditCompany(c);
@@ -240,6 +345,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
       status: c.subscription?.status ?? 'trial',
       monthlyLimit: c.subscription?.monthlyLimit ?? 20,
       extendDays: 0,
+      includeOsAgenda: Boolean(c.subscription?.includeOsAgenda),
       blocked: Boolean(c.blockedAt),
       recordPayment: false,
       amountReais: ((c.subscription?.priceCents ?? 2990) / 100).toFixed(2),
@@ -259,6 +365,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
         planId: editForm.planId,
         status: editForm.status,
         monthlyLimit: Number(editForm.monthlyLimit),
+        includeOsAgenda: editForm.includeOsAgenda,
         blocked: editForm.blocked,
         accountantId: editForm.accountantId ? editForm.accountantId : null,
       };
@@ -575,6 +682,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                 {[
                   { id: 'clientes', label: `Clientes (${data.companies.length})` },
                   { id: 'contadores', label: `Contadores (${data.accountants.length})` },
+                  { id: 'notificacoes', label: `Notificações (${reminderQueue.filter((r) => !r.reminderWhatsappSentAt).length})` },
                   { id: 'financeiro', label: `Financeiro (${data.payments.length})` },
                   { id: 'acessos', label: `Acessos (${data.users.length})` },
                 ].map((t) => (
@@ -583,7 +691,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                     type="button"
                     role="tab"
                     aria-selected={tab === t.id}
-                    onClick={() => setTab(t.id as 'clientes' | 'contadores' | 'financeiro' | 'acessos')}
+                    onClick={() => setTab(t.id as 'clientes' | 'contadores' | 'notificacoes' | 'financeiro' | 'acessos')}
                     className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                       tab === t.id
                         ? 'bg-[#ffffff] text-[#14181f] shadow-xs'
@@ -678,6 +786,11 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                               </th>
                               <td data-label="Plano" className="text-sm font-medium">
                                 {c.subscription?.planName ?? '—'}
+                                {c.subscription?.includeOsAgenda && (
+                                  <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3] text-[10px] font-bold">
+                                    +OS/Agenda
+                                  </span>
+                                )}
                                 <span className="block text-xs font-mono text-[#6e7582]">
                                   {c.subscription ? formatBRL(c.subscription.priceCents / 100) + '/mês' : ''}
                                 </span>
@@ -837,6 +950,150 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                       )}
                     </tbody>
                   </table>
+                </div>
+              </section>
+            )}
+
+            {/* ABA: NOTIFICAÇÕES E LEMBRETES */}
+            {tab === 'notificacoes' && (
+              <section className="space-y-4">
+                <form onSubmit={handleSaveNotifySettings} className="card p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold flex items-center gap-2 text-[#14181f]">
+                        <BellRing className="w-5 h-5 text-[#0f6e56]" aria-hidden="true" />
+                        Telefone genérico remetente (WhatsApp da plataforma)
+                      </h2>
+                      <p className="text-xs text-[#525866] mt-0.5">
+                        Configure seu número que será exibido como central de envio nas mensagens. Todas as mensagens já incluem os dados completos da empresa cliente + serviço + data/hora.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={runningCron}
+                      onClick={handleRunDailyCron}
+                      className="btn-secondary text-xs min-h-[38px] shrink-0"
+                    >
+                      <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                      {runningCron ? 'Disparando...' : 'Disparar e-mails do dia'}
+                    </button>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="adm-notify-phone" className="field-label">Seu telefone / WhatsApp de envio</label>
+                      <input
+                        id="adm-notify-phone"
+                        value={notifyPhone}
+                        onChange={(e) => setNotifyPhone(e.target.value)}
+                        placeholder="(49) 99999-9999"
+                        className="input-field font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="adm-notify-name" className="field-label">Nome exibido no rodapé</label>
+                      <input
+                        id="adm-notify-name"
+                        value={notifySenderName}
+                        onChange={(e) => setNotifySenderName(e.target.value)}
+                        placeholder="Selo NFS Notificações"
+                        className="input-field"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button type="submit" disabled={savingNotify} className="btn-primary text-sm">
+                      {savingNotify ? 'Salvando...' : 'Salvar configuração'}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="card overflow-hidden">
+                  <div className="p-4 border-b border-[#e4e1d8] flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#14181f]">
+                        Fila de lembretes WhatsApp (janela configurada por cada empresa)
+                      </h3>
+                      <p className="text-xs text-[#525866]">
+                        Clique em &ldquo;Enviar no WhatsApp&rdquo; para disparar pelo seu telefone — o texto já vem pronto com empresa, endereço, serviço, profissional e data/hora.
+                      </p>
+                    </div>
+                    <button type="button" onClick={loadReminders} className="btn-secondary min-h-[34px] px-3 text-xs">
+                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                      Atualizar fila
+                    </button>
+                  </div>
+                  <div tabIndex={0} role="region" aria-label="Fila de lembretes" className="responsive-table-wrap">
+                    <table className="responsive-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Empresa / Serviço</th>
+                          <th scope="col">Cliente</th>
+                          <th scope="col">Atendimento</th>
+                          <th scope="col">Status</th>
+                          <th scope="col">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {reminderQueue.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="text-center text-sm text-[#6e7582] py-8">
+                              Nenhum lembrete de agenda dentro da janela configurada hoje.
+                            </td>
+                          </tr>
+                        ) : (
+                          reminderQueue.map((r) => (
+                            <tr key={r.id}>
+                              <th scope="row" className="text-left font-normal">
+                                <p className="font-semibold text-[#14181f] text-sm">{r.companyName}</p>
+                                <p className="text-xs text-[#525866]">
+                                  {r.titulo}{r.staffName ? ` • ${r.staffName}` : ''}
+                                </p>
+                              </th>
+                              <td data-label="Cliente" className="text-xs">
+                                <div className="font-semibold text-[#14181f]">{r.customerName}</div>
+                                <div className="font-mono text-[#6e7582]">{r.customerPhone || r.customerEmail || 'sem contato'}</div>
+                              </td>
+                              <td data-label="Atendimento" className="text-xs whitespace-nowrap">
+                                <div>{formatDateTimeBR(r.inicioEm)}</div>
+                                <div className="text-[#6e7582]">Config: {r.daysBeforeConfig}d antes</div>
+                              </td>
+                              <td data-label="Status" className="text-xs space-y-0.5">
+                                <div className={r.reminderEmailSentAt ? 'text-[#0f6e56] font-semibold' : 'text-[#6e7582]'}>
+                                  E-mail: {r.reminderEmailSentAt ? 'Enviado' : 'Pendente'}
+                                </div>
+                                <div className={r.reminderWhatsappSentAt ? 'text-[#0f6e56] font-semibold' : 'text-[#9a5b00] font-semibold'}>
+                                  WhatsApp: {r.reminderWhatsappSentAt ? 'Enviado' : 'Pendente'}
+                                </div>
+                              </td>
+                              <td data-label="Ações">
+                                <div className="flex flex-wrap gap-1.5">
+                                  <a
+                                    href={r.whatsappUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => handleMarkReminderWaSent(r.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                    Enviar no WhatsApp
+                                  </a>
+                                  {!r.reminderWhatsappSentAt && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMarkReminderWaSent(r.id)}
+                                      className="btn-secondary min-h-[30px] px-2 text-xs"
+                                    >
+                                      Marcar enviado
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </section>
             )}
@@ -1173,6 +1430,16 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
               </p>
             )}
           </div>
+
+          <label className="flex items-center gap-2 text-sm font-semibold text-[#0f6e56] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={editForm.includeOsAgenda}
+              onChange={(e) => setEditForm((f) => ({ ...f, includeOsAgenda: e.target.checked }))}
+              className="w-4 h-4 accent-[#0f6e56]"
+            />
+            Liberar módulo Ordens de Serviço + Agenda da Equipe
+          </label>
 
           <label className="flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
             <input

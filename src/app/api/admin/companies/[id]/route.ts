@@ -11,6 +11,7 @@ const schema = z.object({
   status: z.enum(['trial', 'active', 'past_due', 'pending', 'cancelled']).optional(),
   monthlyLimit: z.coerce.number().int().min(1).max(10000).optional(),
   extendDays: z.coerce.number().int().min(1).max(365).optional(),
+  includeOsAgenda: z.boolean().optional(),
   blocked: z.boolean().optional(),
   recordPayment: z.boolean().optional(),
   amountCents: z.coerce.number().int().min(0).optional(),
@@ -96,7 +97,7 @@ export async function PATCH(
 
   let subscriptionId = latestSub?.id;
 
-  if (d.planId || d.status || d.monthlyLimit || d.extendDays) {
+  if (d.planId || d.status || d.monthlyLimit || d.extendDays || typeof d.includeOsAgenda === 'boolean') {
     const baseEnd =
       latestSub && new Date(latestSub.currentPeriodEnd) > now
         ? new Date(latestSub.currentPeriodEnd)
@@ -109,6 +110,11 @@ export async function PATCH(
       d.monthlyLimit ??
       (d.planId && plan ? (d.status === 'trial' ? 5 : plan.monthlyLimit) : latestSub?.monthlyLimit ?? 20);
 
+    const nextIncludeOsAgenda =
+      typeof d.includeOsAgenda === 'boolean'
+        ? d.includeOsAgenda
+        : latestSub?.includeOsAgenda ?? false;
+
     if (latestSub) {
       await db
         .update(subscriptions)
@@ -116,6 +122,7 @@ export async function PATCH(
           planId: chosenPlanId,
           status: d.status ?? latestSub.status,
           monthlyLimit: nextLimit,
+          includeOsAgenda: nextIncludeOsAgenda,
           currentPeriodEnd: nextEnd,
           updatedAt: now,
         })
@@ -129,6 +136,7 @@ export async function PATCH(
         status: d.status ?? 'active',
         provider: d.provider ?? 'pix_manual',
         monthlyLimit: nextLimit,
+        includeOsAgenda: nextIncludeOsAgenda,
         currentPeriodStart: now,
         currentPeriodEnd: nextEnd,
       });

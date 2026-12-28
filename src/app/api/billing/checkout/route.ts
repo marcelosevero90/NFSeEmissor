@@ -21,9 +21,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const { planId, billingMode } = (await req.json()) as {
+    const { planId, billingMode, includeOsAgenda } = (await req.json()) as {
       planId?: string;
       billingMode?: 'pix' | 'checkout_pro' | 'recurring';
+      includeOsAgenda?: boolean;
     };
     if (!planId) {
       return NextResponse.json({ error: 'Plano não informado.' }, { status: 400 });
@@ -58,6 +59,14 @@ export async function POST(req: Request) {
       req.headers.get('origin')?.replace(/\/$/, '') ||
       'http://localhost:3010';
 
+    const withOsAgenda = Boolean(includeOsAgenda);
+    const totalPriceCents =
+      plan.priceCents + (withOsAgenda ? plan.osAgendaAddonCents ?? 0 : 0);
+    const effectivePlanName =
+      withOsAgenda && (plan.osAgendaAddonCents ?? 0) > 0
+        ? `${plan.name} + OS e Agenda`
+        : plan.name;
+
     const subscriptionId = newId('sub');
     const now = new Date();
     const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -70,8 +79,8 @@ export async function POST(req: Request) {
         payerName: ctx.user.name,
         payerDocument: ctx.activeCompany.cnpj,
         planId: plan.id,
-        planName: plan.name,
-        priceCents: plan.priceCents,
+        planName: effectivePlanName,
+        priceCents: totalPriceCents,
         baseUrl,
       });
 
@@ -84,6 +93,7 @@ export async function POST(req: Request) {
         externalId: mpPix.externalId,
         initPointUrl: mpPix.ticketUrl,
         monthlyLimit: plan.monthlyLimit,
+        includeOsAgenda: withOsAgenda,
         currentPeriodStart: now,
         currentPeriodEnd: periodEnd,
       });
@@ -93,7 +103,7 @@ export async function POST(req: Request) {
         companyId: ctx.activeCompany.id,
         subscriptionId,
         planId: plan.id,
-        amountCents: plan.priceCents,
+        amountCents: totalPriceCents,
         status: mpPix.status === 'active' ? 'paid' : 'pending',
         provider: mpPix.provider,
         externalId: mpPix.externalId,
@@ -101,8 +111,8 @@ export async function POST(req: Request) {
         paidAt: mpPix.status === 'active' ? now : null,
         notes:
           mpPix.provider === 'sandbox'
-            ? 'Pagamento Pix simulado (Sandbox)'
-            : 'Pix Transparente Mercado Pago — aguardando pagamento',
+            ? `Pagamento Pix simulado (Sandbox)${withOsAgenda ? ' — com OS e Agenda' : ''}`
+            : `Pix Transparente Mercado Pago — aguardando pagamento${withOsAgenda ? ' (com OS e Agenda)' : ''}`,
       });
 
       await logAudit({
@@ -111,7 +121,7 @@ export async function POST(req: Request) {
         action: 'SUBSCRIBE_PLAN_PIX',
         entity: 'subscription',
         entityId: mpPix.externalId,
-        metadata: { planId: plan.id, provider: mpPix.provider, status: mpPix.status },
+        metadata: { planId: plan.id, provider: mpPix.provider, status: mpPix.status, includeOsAgenda: withOsAgenda },
       });
 
       return NextResponse.json({
@@ -125,8 +135,8 @@ export async function POST(req: Request) {
         qrCodeBase64: mpPix.qrCodeBase64,
         ticketUrl: mpPix.ticketUrl,
         expiresAt: mpPix.expiresAt,
-        amountCents: plan.priceCents,
-        planName: plan.name,
+        amountCents: totalPriceCents,
+        planName: effectivePlanName,
       });
     }
 
@@ -137,8 +147,8 @@ export async function POST(req: Request) {
             companyId: ctx.activeCompany.id,
             payerEmail: ctx.user.email,
             planId: plan.id,
-            planName: plan.name,
-            priceCents: plan.priceCents,
+            planName: effectivePlanName,
+            priceCents: totalPriceCents,
             backUrl: `${baseUrl}/app`,
           })
         : await createMercadoPagoCheckoutPreference({
@@ -146,8 +156,8 @@ export async function POST(req: Request) {
             companyId: ctx.activeCompany.id,
             payerEmail: ctx.user.email,
             planId: plan.id,
-            planName: plan.name,
-            priceCents: plan.priceCents,
+            planName: effectivePlanName,
+            priceCents: totalPriceCents,
             baseUrl,
           });
 
@@ -160,6 +170,7 @@ export async function POST(req: Request) {
       externalId: mp.externalId,
       initPointUrl: mp.initPointUrl,
       monthlyLimit: plan.monthlyLimit,
+      includeOsAgenda: withOsAgenda,
       currentPeriodStart: now,
       currentPeriodEnd: periodEnd,
     });
@@ -169,7 +180,7 @@ export async function POST(req: Request) {
       companyId: ctx.activeCompany.id,
       subscriptionId,
       planId: plan.id,
-      amountCents: plan.priceCents,
+      amountCents: totalPriceCents,
       status: mp.status === 'active' ? 'paid' : 'pending',
       provider: mp.provider,
       externalId: mp.externalId,
@@ -177,10 +188,10 @@ export async function POST(req: Request) {
       paidAt: mp.status === 'active' ? now : null,
       notes:
         mp.provider === 'sandbox'
-          ? 'Pagamento simulado (Sandbox)'
+          ? `Pagamento simulado (Sandbox)${withOsAgenda ? ' — com OS e Agenda' : ''}`
           : mode === 'recurring'
-          ? 'Assinatura recorrente Mercado Pago'
-          : 'Checkout Pro Mercado Pago (Pix/Cartão/Boleto)',
+          ? `Assinatura recorrente Mercado Pago${withOsAgenda ? ' (com OS e Agenda)' : ''}`
+          : `Checkout Pro Mercado Pago (Pix/Cartão/Boleto)${withOsAgenda ? ' (com OS e Agenda)' : ''}`,
     });
 
     await logAudit({
@@ -189,7 +200,7 @@ export async function POST(req: Request) {
       action: 'SUBSCRIBE_PLAN',
       entity: 'subscription',
       entityId: mp.externalId,
-      metadata: { planId: plan.id, provider: mp.provider, status: mp.status, mode },
+      metadata: { planId: plan.id, provider: mp.provider, status: mp.status, mode, includeOsAgenda: withOsAgenda },
     });
 
     return NextResponse.json({

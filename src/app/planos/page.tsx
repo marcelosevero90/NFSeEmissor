@@ -17,6 +17,7 @@ interface PlanItem {
   name: string;
   tagline: string;
   priceCents: number;
+  osAgendaAddonCents?: number;
   monthlyLimit: number;
   recommended: boolean;
   isTestOnly?: boolean;
@@ -28,6 +29,7 @@ interface CurrentSubscription {
   planName: string;
   status: string;
   monthlyLimit: number;
+  includeOsAgenda?: boolean;
   priceCents: number;
   currentPeriodEnd: string;
   isExpired: boolean;
@@ -50,6 +52,7 @@ export default function PlanosPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [billingMode, setBillingMode] = useState<'pix' | 'checkout_pro' | 'recurring'>('pix');
+  const [includeOsAgenda, setIncludeOsAgenda] = useState(false);
   const [error, setError] = useState('');
   const [testLinkCopied, setTestLinkCopied] = useState(false);
   const [pixModal, setPixModal] = useState<{
@@ -66,6 +69,12 @@ export default function PlanosPage() {
   const [checkingPix, setCheckingPix] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('modulo') === 'os_agenda') {
+        setIncludeOsAgenda(true);
+      }
+    }
     fetch('/api/billing/plans')
       .then((r) => r.json())
       .then((d) => {
@@ -74,6 +83,9 @@ export default function PlanosPage() {
         setHasUsedTrial(Boolean(d.hasUsedTrial));
         setCurrentSub(d.currentSubscription ?? null);
         setActiveCompany(d.activeCompany ?? null);
+        if (d.currentSubscription?.includeOsAgenda) {
+          setIncludeOsAgenda(true);
+        }
       })
       .finally(() => setLoading(false));
   }, []);
@@ -195,7 +207,7 @@ export default function PlanosPage() {
       const res = await fetch('/api/billing/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId, billingMode }),
+        body: JSON.stringify({ planId, billingMode, includeOsAgenda }),
       });
       const data = await res.json();
       if (res.status === 401) {
@@ -268,7 +280,8 @@ export default function PlanosPage() {
                 Plano {currentSub.planName} ativo
               </h2>
               <p className="text-sm text-[#374151] max-w-2xl">
-                Cota liberada de até <strong>{currentSub.monthlyLimit} notas/mês</strong>, válido até{' '}
+                Cota liberada de até <strong>{currentSub.monthlyLimit} notas/mês</strong>
+                {currentSub.includeOsAgenda ? ' + Módulo OS e Agenda' : ''}, válido até{' '}
                 <strong>{formatDateBR(currentSub.currentPeriodEnd)}</strong>. Você pode renovar ou mudar de plano abaixo quando desejar.
               </p>
             </div>
@@ -412,6 +425,27 @@ export default function PlanosPage() {
           </div>
         )}
 
+        {/* Seletor do adicional opcional OS + Agenda */}
+        <div className="mb-5 p-4 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-[#14181f]">
+              Incluir módulo Ordens de Serviço + Agenda da Equipe?
+            </p>
+            <p className="text-xs text-[#374151] mt-0.5">
+              OS mobile, agenda por funcionário, painel exclusivo da equipe, lembretes X dias antes e resumo diário. (Start +R$ 20 • Pro +R$ 30 • Business +R$ 40)
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 text-sm font-semibold text-[#0f6e56] bg-white border border-[#bdded3] px-3.5 py-2 rounded-lg cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={includeOsAgenda}
+              onChange={(e) => setIncludeOsAgenda(e.target.checked)}
+              className="w-4 h-4 accent-[#0f6e56]"
+            />
+            {includeOsAgenda ? 'OS + Agenda incluído' : 'Adicionar OS + Agenda'}
+          </label>
+        </div>
+
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-[#6e7582] mr-1">
             Forma de pagamento:
@@ -525,7 +559,9 @@ export default function PlanosPage() {
                 .map((plan) => {
                   const isCurrentPlan =
                     hasActivePaidPlan && currentSub?.planId === plan.id;
-                  return (
+                const addonCents = includeOsAgenda ? plan.osAgendaAddonCents ?? 0 : 0;
+                const totalPriceCents = plan.priceCents + addonCents;
+                return (
               <div
                 key={plan.id}
                 className={`rounded-xl p-6 flex flex-col border ${
@@ -551,14 +587,25 @@ export default function PlanosPage() {
                 <p className="text-xs text-[#525866] min-h-[36px] mb-4">{plan.tagline}</p>
                 <div className="mb-5">
                   <span className="text-3xl font-bold font-mono tabular">
-                    {formatBRL(plan.priceCents / 100)}
+                    {formatBRL(totalPriceCents / 100)}
                   </span>
                   <span className="text-xs text-[#6e7582]"> / mês</span>
                   <p className="text-xs font-semibold text-[#0f6e56] mt-1 font-mono tabular">
-                    Até {plan.monthlyLimit} notas/mês
+                    Até {plan.monthlyLimit} notas/mês{includeOsAgenda ? ' + OS e Agenda' : ''}
                   </p>
+                  {includeOsAgenda && addonCents > 0 && (
+                    <p className="text-[11px] text-[#6e7582] mt-0.5">
+                      Base {formatBRL(plan.priceCents / 100)} + {formatBRL(addonCents / 100)} módulo OS/Agenda
+                    </p>
+                  )}
                 </div>
                 <ul className="space-y-2 text-sm text-[#374151] flex-1 mb-6">
+                  {includeOsAgenda && (
+                    <li className="flex items-start gap-2 font-semibold text-[#0f6e56]">
+                      <Check className="w-4 h-4 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>Ordens de Serviço + Agenda da Equipe + Lembretes + Portal do Funcionário</span>
+                    </li>
+                  )}
                   {plan.features.map((f) => (
                     <li key={f} className="flex items-start gap-2">
                       <Check className="w-4 h-4 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
@@ -581,7 +628,7 @@ export default function PlanosPage() {
                     ? 'Processando...'
                     : isCurrentPlan
                     ? `Renovar ${plan.name}`
-                    : `Assinar ${plan.name}`}
+                    : `Assinar ${plan.name}${includeOsAgenda ? ' + Agenda' : ''}`}
                 </button>
               </div>
                   );

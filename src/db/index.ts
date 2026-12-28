@@ -78,6 +78,10 @@ async function initDatabase(): Promise<AppDatabase> {
         SELECT
           to_regclass('public.recurring_invoices') IS NOT NULL AS has_rec,
           to_regclass('public.accountants') IS NOT NULL AS has_acc,
+          to_regclass('public.service_orders') IS NOT NULL AS has_os,
+          to_regclass('public.appointments') IS NOT NULL AS has_app,
+          to_regclass('public.staff_members') IS NOT NULL AS has_staff,
+          to_regclass('public.platform_settings') IS NOT NULL AS has_pset,
           EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'accountants' AND column_name = 'password_hash'
@@ -86,6 +90,14 @@ async function initDatabase(): Promise<AppDatabase> {
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'companies' AND column_name = 'limite_anual_custom'
           ) AS has_v2,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'subscriptions' AND column_name = 'include_os_agenda'
+          ) AS has_sub_os,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'plans' AND column_name = 'os_agenda_addon_cents'
+          ) AS has_plan_os,
           (SELECT count(*)::int FROM plans) AS plans_count,
           (SELECT count(*)::int FROM lc116_services) AS lc_count
       `);
@@ -93,8 +105,14 @@ async function initDatabase(): Promise<AppDatabase> {
         | {
             has_rec?: boolean;
             has_acc?: boolean;
+            has_os?: boolean;
+            has_app?: boolean;
+            has_staff?: boolean;
+            has_pset?: boolean;
             has_acc_auth?: boolean;
             has_v2?: boolean;
+            has_sub_os?: boolean;
+            has_plan_os?: boolean;
             plans_count?: number;
             lc_count?: number;
           }
@@ -102,8 +120,14 @@ async function initDatabase(): Promise<AppDatabase> {
       isReady = Boolean(
         row?.has_rec &&
           row?.has_acc &&
+          row?.has_os &&
+          row?.has_app &&
+          row?.has_staff &&
+          row?.has_pset &&
           row?.has_acc_auth &&
           row?.has_v2 &&
+          row?.has_sub_os &&
+          row?.has_plan_os &&
           (row?.plans_count ?? 0) > 0 &&
           (row?.lc_count ?? 0) > 0
       );

@@ -10,6 +10,7 @@ import {
   payments,
   invoices,
   accountants,
+  platformSettings,
 } from '@/db/schema';
 import { requireSuperAdmin } from '@/lib/auth';
 import { currentCompetencia } from '@/lib/validators';
@@ -34,6 +35,7 @@ export async function GET() {
     allPayments,
     monthInvoices,
     allAccountants,
+    platformSettingRows,
   ] = await Promise.all([
     db
       .select({
@@ -60,6 +62,7 @@ export async function GET() {
       .from(invoices)
       .where(and(eq(invoices.competencia, comp), ne(invoices.status, 'cancelada'))),
     db.select().from(accountants).orderBy(asc(accountants.nomeEscritorio)),
+    db.select().from(platformSettings).where(eq(platformSettings.id, 'default')).limit(1),
   ]);
 
   const planMap = new Map(allPlans.map((p) => [p.id, p]));
@@ -183,6 +186,7 @@ export async function GET() {
             effectiveStatus,
             provider: sub.provider,
             monthlyLimit: sub.monthlyLimit,
+            includeOsAgenda: Boolean(sub.includeOsAgenda || sub.status === 'trial'),
             currentPeriodStart: sub.currentPeriodStart.toISOString(),
             currentPeriodEnd: sub.currentPeriodEnd.toISOString(),
             daysRemaining,
@@ -270,8 +274,14 @@ export async function GET() {
       id: p.id,
       name: p.name,
       priceCents: p.priceCents,
+      osAgendaAddonCents: p.osAgendaAddonCents ?? 0,
       monthlyLimit: p.monthlyLimit,
     })),
+    platformSettings: platformSettingRows[0] ?? {
+      id: 'default',
+      notifyWhatsappNumber: null,
+      notifySenderName: 'Selo NFS Notificações',
+    },
     companies: companyRows,
     users: userRows,
     accountants: accountantRows,

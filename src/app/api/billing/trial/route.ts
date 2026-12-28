@@ -43,6 +43,7 @@ export async function POST() {
     status: 'trial',
     provider: 'sandbox',
     monthlyLimit: 5,
+    includeOsAgenda: true,
     currentPeriodStart: now,
     currentPeriodEnd: trialEnd,
   });

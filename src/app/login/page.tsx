@@ -117,9 +117,12 @@ export default function LoginPage() {
               Criar conta grátis
             </Link>
           </p>
-          <p className="mt-3 pt-3 border-t border-[#eeebe3] text-center text-xs text-[#6e7582]">
-            <Link href="/contador/entrar" className="font-semibold text-[#0f6e56] hover:underline">
+          <p className="mt-3 pt-3 border-t border-[#eeebe3] text-center text-xs text-[#6e7582] space-y-1.5">
+            <Link href="/contador/entrar" className="block font-semibold text-[#0f6e56] hover:underline">
               Sou contador — acessar ou cadastrar escritório
+            </Link>
+            <Link href="/equipe/entrar" className="block font-medium text-[#525866] hover:text-[#0f6e56] hover:underline">
+              Sou funcionário — acessar minha agenda
             </Link>
           </p>
         </div>

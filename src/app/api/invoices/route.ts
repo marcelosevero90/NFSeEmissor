@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq, and, desc } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { invoices } from '@/db/schema';
+import { invoices, serviceOrders, appointments } from '@/db/schema';
 import { getAuthContext, requireActiveSubscription } from '@/lib/auth';
 import { emitInvoiceSchema } from '@/lib/validators';
 import { issueCompanyInvoice, IssueInvoiceError } from '@/lib/fiscal/issue-invoice';
@@ -103,6 +103,14 @@ export async function POST(req: Request) {
       data: parsed.data,
     });
 
+    const now = new Date();
+    if (parsed.data.serviceOrderId) {
+      await dbOrFallbackUpdateOs(parsed.data.serviceOrderId, ctx.activeCompany.id, invoice.id, now);
+    }
+    if (parsed.data.appointmentId) {
+      await dbOrFallbackUpdateApt(parsed.data.appointmentId, ctx.activeCompany.id, invoice.id, now);
+    }
+
     return NextResponse.json({ ok: true, invoice }, { status: 201 });
   } catch (err) {
     if (err instanceof IssueInvoiceError) {
@@ -113,5 +121,42 @@ export async function POST(req: Request) {
       { error: err instanceof Error ? err.message : 'Erro ao emitir NFS-e.' },
       { status: 500 }
     );
+  }
+}
+
+async function dbOrFallbackUpdateOs(osId: string, companyId: string, invoiceId: string, now: Date) {
+  try {
+    const db = await getDb();
+    await db
+      .update(serviceOrders)
+      .set({ status: 'faturada', invoiceId, concluidaEm: now, updatedAt: now })
+      .where(and(eq(serviceOrders.id, osId), eq(serviceOrders.companyId, companyId)));
+  } catch (err) {
+    console.error('Aviso ao vincular NFS-e na OS:', err);
+  }
+}
+
+async function dbOrFallbackUpdateApt(aptId: string, companyId: string, invoiceId: string, now: Date) {
+  try {
+    const db = await getDb();
+    const [apt] = await db
+      .select({ serviceOrderId: appointments.serviceOrderId })
+      .from(appointments)
+      .where(and(eq(appointments.id, aptId), eq(appointments.companyId, companyId)))
+      .limit(1);
+    await db
+      .update(appointments)
+      .set({ status: 'concluido', invoiceId, updatedAt: now })
+      .where(and(eq(appointments.id, aptId), eq(appointments.companyId, companyId)));
+    if (apt?.serviceOrderId) {
+      await db
+        .update(serviceOrders)
+        .set({ status: 'faturada', invoiceId, concluidaEm: now, updatedAt: now })
+        .where(
+          and(eq(serviceOrders.id, apt.serviceOrderId), eq(serviceOrders.companyId, companyId))
+        );
+    }
+  } catch (err) {
+    console.error('Aviso ao vincular NFS-e no agendamento:', err);
   }
 }

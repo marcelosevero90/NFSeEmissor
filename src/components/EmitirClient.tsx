@@ -102,6 +102,9 @@ export function EmitirClient(props: {
     aliquotaCsll: number;
     aliquotaInss: number;
   } | null;
+  sourceLabel?: string | null;
+  sourceServiceOrderId?: string | null;
+  sourceAppointmentId?: string | null;
   usageThisMonth: number;
   monthlyLimit: number;
 }) {
@@ -401,6 +404,8 @@ export function EmitirClient(props: {
         body: JSON.stringify({
           customerId,
           servicePresetId: servicePresetId || null,
+          serviceOrderId: props.sourceServiceOrderId || null,
+          appointmentId: props.sourceAppointmentId || null,
           codigoLc116,
           codigoNbs,
           discriminacao,
@@ -479,6 +484,13 @@ export function EmitirClient(props: {
           <Link href="/app/configuracoes" className="font-semibold underline whitespace-nowrap">
             Alterar em Ajustes
           </Link>
+        </div>
+      )}
+
+      {props.sourceLabel && (
+        <div className="p-3.5 rounded-lg bg-[#ecf6f2] border border-[#bdded3] text-sm text-[#0f6e56] flex items-center gap-2 font-medium">
+          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{props.sourceLabel} — revise os valores e clique em Emitir NFS-e.</span>
         </div>
       )}
 

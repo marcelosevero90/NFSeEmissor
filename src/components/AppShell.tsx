@@ -22,6 +22,11 @@ import {
   Headphones,
   Archive,
   CalendarClock,
+  ClipboardList,
+  CalendarDays,
+  UsersRound,
+  Menu,
+  Lock,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { NativeDialog } from './NativeDialog';
@@ -70,12 +75,16 @@ export interface AppShellContext {
   trialDaysRemaining?: number | null;
   isSubscriptionExpired?: boolean;
   isReadOnly?: boolean;
+  hasOsAgenda?: boolean;
   usageThisMonth: number;
 }
 
 const NAV_ITEMS = [
   { href: '/app', label: 'Painel', icon: LayoutDashboard },
   { href: '/app/emitir', label: 'Emitir', icon: FilePlus2 },
+  { href: '/app/ordens-servico', label: 'Ordens de Serviço', icon: ClipboardList, osAgenda: true },
+  { href: '/app/agenda', label: 'Agenda', icon: CalendarDays, osAgenda: true },
+  { href: '/app/equipe', label: 'Equipe', icon: UsersRound, osAgenda: true },
   { href: '/app/recorrentes', label: 'Recorrentes', icon: CalendarClock },
   { href: '/app/clientes', label: 'Clientes', icon: Users },
   { href: '/app/servicos', label: 'Serviços', icon: BriefcaseBusiness },
@@ -94,6 +103,7 @@ export function AppShell({
   const router = useRouter();
   const [switching, setSwitching] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const limit = context.subscription?.monthlyLimit ?? 5;
   const pct = Math.min(100, Math.round((context.usageThisMonth / Math.max(1, limit)) * 100));
@@ -178,19 +188,25 @@ export function AppShell({
               {NAV_ITEMS.map((item) => {
                 const active = item.href === '/app' ? pathname === '/app' : pathname.startsWith(item.href);
                 const Icon = item.icon;
+                const locked = Boolean(item.osAgenda && !context.hasOsAgenda);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                       active
                         ? 'bg-[#ecf6f2] text-[#0f6e56] font-semibold'
                         : 'text-[#525866] hover:bg-[#f7f6f2] hover:text-[#14181f]'
                     }`}
                   >
-                    <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-                    {item.label}
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {locked && (
+                      <Lock className="w-3.5 h-3.5 text-[#8a909c] shrink-0" aria-label="Requer adicional OS + Agenda" />
+                    )}
                   </Link>
                 );
               })}
@@ -464,45 +480,101 @@ export function AppShell({
             </Link>
           </>
         ) : (
-          [
-            { href: '/app', label: 'Painel', icon: LayoutDashboard },
-            { href: '/app/clientes', label: 'Clientes', icon: Users },
-            { href: '/app/emitir', label: 'Emitir', icon: FilePlus2, primary: true },
-            { href: '/app/servicos', label: 'Serviços', icon: BriefcaseBusiness },
-            { href: '/app/configuracoes', label: 'Ajustes', icon: Settings },
-          ].map((item) => {
-            const active = item.href === '/app' ? pathname === '/app' : pathname.startsWith(item.href);
-            const Icon = item.icon;
-            if (item.primary) {
+          <>
+            {[
+              { href: '/app', label: 'Painel', icon: LayoutDashboard },
+              { href: '/app/ordens-servico', label: 'OS', icon: ClipboardList },
+              { href: '/app/emitir', label: 'Emitir', icon: FilePlus2, primary: true },
+              { href: '/app/agenda', label: 'Agenda', icon: CalendarDays },
+            ].map((item) => {
+              const active = item.href === '/app' ? pathname === '/app' : pathname.startsWith(item.href);
+              const Icon = item.icon;
+              if (item.primary) {
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="flex flex-col items-center justify-center -mt-4"
+                  >
+                    <span className="w-12 h-12 rounded-2xl bg-[#0f6e56] text-white flex items-center justify-center shadow-md">
+                      <Icon className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#0f6e56] mt-0.5">{item.label}</span>
+                  </Link>
+                );
+              }
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="flex flex-col items-center justify-center -mt-4"
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-medium ${
+                    active ? 'text-[#0f6e56] font-semibold' : 'text-[#525866]'
+                  }`}
                 >
-                  <span className="w-12 h-12 rounded-2xl bg-[#0f6e56] text-white flex items-center justify-center shadow-md">
-                    <Icon className="w-5 h-5" aria-hidden="true" />
-                  </span>
-                  <span className="text-[11px] font-semibold text-[#0f6e56] mt-0.5">{item.label}</span>
+                  <Icon className="w-5 h-5 mb-0.5" aria-hidden="true" />
+                  {item.label}
                 </Link>
               );
-            }
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-medium ${
-                  active ? 'text-[#0f6e56] font-semibold' : 'text-[#525866]'
-                }`}
-              >
-                <Icon className="w-5 h-5 mb-0.5" aria-hidden="true" />
-                {item.label}
-              </Link>
-            );
-          })
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex flex-col items-center justify-center py-1.5 rounded-lg text-[11px] font-medium text-[#525866] cursor-pointer"
+            >
+              <Menu className="w-5 h-5 mb-0.5" aria-hidden="true" />
+              Mais
+            </button>
+          </>
         )}
       </nav>
+
+      <NativeDialog
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        title="Menu"
+        maxWidth="420px"
+      >
+        <div className="grid grid-cols-2 gap-2.5">
+          {[
+            { href: '/app/clientes', label: 'Clientes', icon: Users },
+            { href: '/app/servicos', label: 'Serviços', icon: BriefcaseBusiness },
+            { href: '/app/recorrentes', label: 'Recorrentes', icon: CalendarClock },
+            { href: '/app/equipe', label: 'Equipe', icon: UsersRound, osAgenda: true },
+            { href: '/app/empresas', label: 'Empresas', icon: Building2 },
+            { href: '/app/configuracoes', label: 'Ajustes', icon: Settings },
+            { href: '/planos', label: 'Planos', icon: CreditCard },
+          ].map((it) => {
+            const Icon = it.icon;
+            const locked = Boolean(it.osAgenda && !context.hasOsAgenda);
+            return (
+              <Link
+                key={it.href}
+                href={it.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-between gap-2 p-3 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] text-sm font-medium text-[#14181f] hover:border-[#0f6e56]"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Icon className="w-4 h-4 text-[#0f6e56] shrink-0" aria-hidden="true" />
+                  <span className="truncate">{it.label}</span>
+                </span>
+                {locked && <Lock className="w-3.5 h-3.5 text-[#8a909c] shrink-0" aria-hidden="true" />}
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setSupportOpen(true);
+            }}
+            className="flex items-center gap-2 p-3 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] text-sm font-medium text-[#14181f] hover:border-[#0f6e56] cursor-pointer"
+          >
+            <Headphones className="w-4 h-4 text-[#0f6e56] shrink-0" aria-hidden="true" />
+            Suporte
+          </button>
+        </div>
+      </NativeDialog>
 
       <NativeDialog
         open={supportOpen}

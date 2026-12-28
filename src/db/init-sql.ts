@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS plans (
   name TEXT NOT NULL,
   tagline TEXT NOT NULL,
   price_cents INTEGER NOT NULL,
+  os_agenda_addon_cents INTEGER NOT NULL DEFAULT 0,
   monthly_limit INTEGER NOT NULL,
   features_json TEXT NOT NULL,
   recommended BOOLEAN NOT NULL DEFAULT FALSE,
@@ -94,6 +95,13 @@ CREATE TABLE IF NOT EXISTS companies (
   pix_incluir_padrao BOOLEAN NOT NULL DEFAULT FALSE,
   observacao_padrao TEXT,
   limite_anual_custom DOUBLE PRECISION,
+  agenda_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  agenda_reminder_days_before INTEGER NOT NULL DEFAULT 1,
+  agenda_reminder_send_email BOOLEAN NOT NULL DEFAULT TRUE,
+  agenda_reminder_send_whatsapp BOOLEAN NOT NULL DEFAULT TRUE,
+  agenda_daily_digest_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  agenda_reminder_custom_note TEXT,
+  agenda_last_digest_date TEXT,
   lgpd_aceito_em TIMESTAMPTZ,
   lgpd_versao TEXT NOT NULL DEFAULT '2026.1',
   blocked_at TIMESTAMPTZ,
@@ -121,6 +129,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   external_id TEXT,
   init_point_url TEXT,
   monthly_limit INTEGER NOT NULL,
+  include_os_agenda BOOLEAN NOT NULL DEFAULT FALSE,
   current_period_start TIMESTAMPTZ NOT NULL,
   current_period_end TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -305,6 +314,99 @@ CREATE TABLE IF NOT EXISTS recurring_invoices (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS recurring_invoices_company_idx ON recurring_invoices(company_id);
+
+CREATE TABLE IF NOT EXISTS platform_settings (
+  id TEXT PRIMARY KEY,
+  notify_whatsapp_number TEXT,
+  notify_sender_name TEXT NOT NULL DEFAULT 'Selo NFS Notificações',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS staff_members (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  cargo TEXT,
+  email TEXT,
+  telefone_whatsapp TEXT,
+  cor_agenda TEXT NOT NULL DEFAULT '#0f6e56',
+  is_owner BOOLEAN NOT NULL DEFAULT FALSE,
+  ativo BOOLEAN NOT NULL DEFAULT TRUE,
+  portal_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  password_hash TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS staff_members_company_idx ON staff_members(company_id);
+CREATE INDEX IF NOT EXISTS staff_members_email_idx ON staff_members(email);
+
+CREATE TABLE IF NOT EXISTS service_orders (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  numero INTEGER NOT NULL,
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  staff_member_id TEXT REFERENCES staff_members(id) ON DELETE SET NULL,
+  service_preset_id TEXT,
+  titulo TEXT NOT NULL,
+  codigo_lc116 TEXT NOT NULL,
+  codigo_nbs TEXT,
+  discriminacao TEXT NOT NULL,
+  observacoes_tecnicas TEXT,
+  informacoes_complementares TEXT,
+  valor_servicos DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_iss DOUBLE PRECISION NOT NULL DEFAULT 2.0,
+  iss_retido BOOLEAN NOT NULL DEFAULT FALSE,
+  aliquota_ir DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_pis DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_cofins DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_csll DOUBLE PRECISION NOT NULL DEFAULT 0,
+  aliquota_inss DOUBLE PRECISION NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'aberta',
+  prioridade TEXT NOT NULL DEFAULT 'normal',
+  data_prevista TIMESTAMPTZ,
+  concluida_em TIMESTAMPTZ,
+  invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS service_orders_company_idx ON service_orders(company_id);
+CREATE INDEX IF NOT EXISTS service_orders_status_idx ON service_orders(company_id, status);
+
+CREATE TABLE IF NOT EXISTS appointments (
+  id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  staff_member_id TEXT REFERENCES staff_members(id) ON DELETE SET NULL,
+  service_order_id TEXT REFERENCES service_orders(id) ON DELETE SET NULL,
+  service_preset_id TEXT,
+  titulo TEXT NOT NULL,
+  descricao_servico TEXT NOT NULL,
+  codigo_lc116 TEXT,
+  codigo_nbs TEXT,
+  valor_estimado DOUBLE PRECISION NOT NULL DEFAULT 0,
+  local_atendimento TEXT,
+  inicio_em TIMESTAMPTZ NOT NULL,
+  fim_em TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'agendado',
+  observacoes TEXT,
+  reminder_email_sent_at TIMESTAMPTZ,
+  reminder_whatsapp_sent_at TIMESTAMPTZ,
+  invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS appointments_company_inicio_idx ON appointments(company_id, inicio_em);
+CREATE INDEX IF NOT EXISTS appointments_staff_inicio_idx ON appointments(staff_member_id, inicio_em);
+
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS os_agenda_addon_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS include_os_agenda BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_reminder_days_before INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_reminder_send_email BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_reminder_send_whatsapp BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_daily_digest_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_reminder_custom_note TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_last_digest_date TEXT;
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_super_admin BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;

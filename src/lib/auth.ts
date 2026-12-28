@@ -5,12 +5,13 @@ import { NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import { eq, and, desc, ne, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { users, companies, companyMembers, subscriptions, plans, invoices, auditLogs, accountants } from '@/db/schema';
+import { users, companies, companyMembers, subscriptions, plans, invoices, auditLogs, accountants, staffMembers } from '@/db/schema';
 import { newId } from './crypto';
 import { currentCompetencia } from './validators';
 
 export const SESSION_COOKIE_NAME = 'selonfs_session';
 export const ACCOUNTANT_SESSION_COOKIE_NAME = 'selonfs_accountant_session';
+export const STAFF_SESSION_COOKIE_NAME = 'selonfs_staff_session';
 
 function getSessionSecret(): Uint8Array {
   const secret =
@@ -136,6 +137,7 @@ export interface AuthContext {
   trialDaysRemaining: number | null;
   isSubscriptionExpired: boolean;
   isReadOnly: boolean;
+  hasOsAgenda: boolean;
   hasUsedTrial: boolean;
   usageThisMonth: number;
   competencia: string;
@@ -248,6 +250,8 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   }
 
   const isReadOnly = isSubscriptionExpired || Boolean(activeEntry.company.blockedAt);
+  const hasOsAgenda =
+    !isReadOnly && Boolean(sub?.includeOsAgenda || sub?.status === 'trial');
 
   return {
     user: {
@@ -274,11 +278,27 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     trialDaysRemaining,
     isSubscriptionExpired,
     isReadOnly,
+    hasOsAgenda,
     hasUsedTrial,
     usageThisMonth: Number(usageRow?.count ?? 0),
     competencia: comp,
   };
 });
+
+export function requireOsAgendaModule(ctx: AuthContext): NextResponse | null {
+  const blocked = requireActiveSubscription(ctx);
+  if (blocked) return blocked;
+  if (!ctx.hasOsAgenda) {
+    return NextResponse.json(
+      {
+        error:
+          'Seu plano atual não inclui o módulo de Ordens de Serviço e Agenda. Ative em /planos para usar este recurso.',
+      },
+      { status: 402 }
+    );
+  }
+  return null;
+}
 
 export function requireActiveSubscription(ctx: AuthContext): NextResponse | null {
   if (!ctx.isReadOnly) return null;
@@ -384,4 +404,111 @@ export const getAccountantContext = cache(async (): Promise<AccountantContext | 
     accountant,
     hasOwnCompanies: Boolean(clientSession?.activeCompanyId),
   };
+});
+
+export interface StaffSessionPayload {
+  staffId: string;
+  companyId: string;
+  email: string;
+}
+
+export async function createStaffSessionCookie(payload: StaffSessionPayload): Promise<void> {
+  const token = await new SignJWT({
+    staffId: payload.staffId,
+    companyId: payload.companyId,
+    email: payload.email,
+    scope: 'staff',
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('14d')
+    .sign(getSessionSecret());
+
+  const cookieStore = await cookies();
+  const isSecure =
+    process.env.VERCEL === '1' ||
+    Boolean(process.env.NEXT_PUBLIC_APP_URL?.trim().startsWith('https://'));
+
+  cookieStore.set(STAFF_SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isSecure,
+    path: '/',
+    maxAge: 60 * 60 * 24 * 14,
+  });
+}
+
+export async function clearStaffSessionCookie(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.delete(STAFF_SESSION_COOKIE_NAME);
+}
+
+export async function getStaffSession(): Promise<StaffSessionPayload | null> {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(STAFF_SESSION_COOKIE_NAME)?.value;
+    if (!token) return null;
+    const { payload } = await jwtVerify(token, getSessionSecret());
+    if (!payload.staffId || !payload.companyId || !payload.email) return null;
+    return {
+      staffId: String(payload.staffId),
+      companyId: String(payload.companyId),
+      email: String(payload.email),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface StaffContext {
+  staff: typeof staffMembers.$inferSelect;
+  company: typeof companies.$inferSelect;
+}
+
+export const getStaffContext = cache(async (): Promise<StaffContext | null> => {
+  const session = await getStaffSession();
+  if (!session) return null;
+
+  const db = await getDb();
+  const [staffRow] = await db
+    .select()
+    .from(staffMembers)
+    .where(
+      and(
+        eq(staffMembers.id, session.staffId),
+        eq(staffMembers.companyId, session.companyId),
+        eq(staffMembers.ativo, true),
+        eq(staffMembers.portalEnabled, true)
+      )
+    )
+    .limit(1);
+
+  if (!staffRow) return null;
+
+  const [company] = await db
+    .select()
+    .from(companies)
+    .where(eq(companies.id, staffRow.companyId))
+    .limit(1);
+
+  if (!company || company.blockedAt) return null;
+
+  const subRows = await db
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.companyId, company.id))
+    .orderBy(desc(subscriptions.createdAt))
+    .limit(10);
+
+  const now = Date.now();
+  const activeWithOsAgenda = subRows.some(
+    (s) =>
+      (s.status === 'active' || s.status === 'trial') &&
+      new Date(s.currentPeriodEnd).getTime() > now &&
+      (s.includeOsAgenda || s.status === 'trial')
+  );
+
+  if (!activeWithOsAgenda) return null;
+
+  return { staff: staffRow, company };
 });
