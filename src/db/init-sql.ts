@@ -412,6 +412,14 @@ CREATE TABLE IF NOT EXISTS appointments (
 CREATE INDEX IF NOT EXISTS appointments_company_inicio_idx ON appointments(company_id, inicio_em);
 CREATE INDEX IF NOT EXISTS appointments_staff_inicio_idx ON appointments(staff_member_id, inicio_em);
 
+CREATE TABLE IF NOT EXISTS whatsapp_dispatch_logs (
+  job_key TEXT PRIMARY KEY,
+  company_id TEXT,
+  kind TEXT NOT NULL,
+  recipient_phone TEXT,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE plans ADD COLUMN IF NOT EXISTS os_agenda_addon_cents INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS include_os_agenda BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE;

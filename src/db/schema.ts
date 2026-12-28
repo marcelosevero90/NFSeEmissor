@@ -528,3 +528,11 @@ export const appointments = pgTable(
     index('appointments_staff_inicio_idx').on(table.staffMemberId, table.inicioEm),
   ]
 );
+
+export const whatsappDispatchLogs = pgTable('whatsapp_dispatch_logs', {
+  jobKey: text('job_key').primaryKey(),
+  companyId: text('company_id'),
+  kind: text('kind').notNull(), // 'appointment_reminder' | 'daily_digest_owner' | 'daily_digest_staff'
+  recipientPhone: text('recipient_phone'),
+  sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow().notNull(),
+});

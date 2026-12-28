@@ -82,6 +82,7 @@ async function initDatabase(): Promise<AppDatabase> {
           to_regclass('public.appointments') IS NOT NULL AS has_app,
           to_regclass('public.staff_members') IS NOT NULL AS has_staff,
           to_regclass('public.platform_settings') IS NOT NULL AS has_pset,
+          to_regclass('public.whatsapp_dispatch_logs') IS NOT NULL AS has_wa_logs,
           EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'accountants' AND column_name = 'password_hash'
@@ -121,6 +122,7 @@ async function initDatabase(): Promise<AppDatabase> {
             has_app?: boolean;
             has_staff?: boolean;
             has_pset?: boolean;
+            has_wa_logs?: boolean;
             has_acc_auth?: boolean;
             has_v2?: boolean;
             has_sub_os?: boolean;
@@ -139,6 +141,7 @@ async function initDatabase(): Promise<AppDatabase> {
           row?.has_app &&
           row?.has_staff &&
           row?.has_pset &&
+          row?.has_wa_logs &&
           row?.has_acc_auth &&
           row?.has_v2 &&
           row?.has_sub_os &&
