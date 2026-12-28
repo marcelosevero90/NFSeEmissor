@@ -20,14 +20,14 @@ export function getEmailProvider(): 'resend' | 'smtp' | 'dev_log' {
   return 'dev_log';
 }
 
-function getFromAddress(): string {
+function getFromAddress(provider: 'resend' | 'smtp' | 'dev_log'): string {
   const configured = process.env.EMAIL_FROM?.trim();
   const smtpHost = (process.env.SMTP_HOST ?? '').toLowerCase();
   const smtpUser = process.env.SMTP_USER?.trim();
 
   if (configured) {
     // Em SMTP Gmail, o domínio do remetente deve coincidir com SMTP_USER para evitar spam/rejeição
-    if (smtpHost.includes('gmail.com') && smtpUser) {
+    if (provider === 'smtp' && smtpHost.includes('gmail.com') && smtpUser) {
       const configuredEmail = configured.match(/<([^>]+)>/)?.[1] ?? configured;
       if (configuredEmail.toLowerCase() !== smtpUser.toLowerCase()) {
         return `Selo NFS <${smtpUser}>`;
@@ -35,8 +35,8 @@ function getFromAddress(): string {
     }
     return configured;
   }
-  if (smtpUser) return `Selo NFS <${smtpUser}>`;
-  return 'Selo NFS <nao-responda@selonfs.com.br>';
+  if (provider === 'smtp' && smtpUser) return `Selo NFS <${smtpUser}>`;
+  return 'Selo NFS <nao-responda@fmssistemas.com.br>';
 }
 
 export async function sendEmail(input: {
@@ -49,7 +49,7 @@ export async function sendEmail(input: {
   devHint?: string;
 }): Promise<SendEmailResult> {
   const provider = getEmailProvider();
-  const from = getFromAddress();
+  const from = getFromAddress(provider);
 
   if (provider === 'resend') {
     const res = await fetch('https://api.resend.com/emails', {
