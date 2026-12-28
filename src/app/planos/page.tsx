@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ArrowLeft, CreditCard, Info, Sparkles, Copy, CheckCircle2, Clock, ShieldAlert, QrCode, Loader2, RefreshCw } from 'lucide-react';
+import { Check, ArrowLeft, CreditCard, Info, Sparkles, Copy, CheckCircle2, Clock, ShieldAlert, QrCode, Loader2, RefreshCw, FileText, CalendarDays } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { NativeDialog } from '@/components/NativeDialog';
 import {
@@ -52,7 +52,6 @@ export default function PlanosPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [billingMode, setBillingMode] = useState<'pix' | 'checkout_pro' | 'recurring'>('pix');
-  const [includeOsAgenda, setIncludeOsAgenda] = useState(false);
   const [error, setError] = useState('');
   const [testLinkCopied, setTestLinkCopied] = useState(false);
   const [pixModal, setPixModal] = useState<{
@@ -69,12 +68,9 @@ export default function PlanosPage() {
   const [checkingPix, setCheckingPix] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const sp = new URLSearchParams(window.location.search);
-      if (sp.get('modulo') === 'os_agenda') {
-        setIncludeOsAgenda(true);
-      }
-    }
+    const wantsOsAgenda =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('modulo') === 'os_agenda';
     fetch('/api/billing/plans')
       .then((r) => r.json())
       .then((d) => {
@@ -83,11 +79,17 @@ export default function PlanosPage() {
         setHasUsedTrial(Boolean(d.hasUsedTrial));
         setCurrentSub(d.currentSubscription ?? null);
         setActiveCompany(d.activeCompany ?? null);
-        if (d.currentSubscription?.includeOsAgenda) {
-          setIncludeOsAgenda(true);
-        }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        if (wantsOsAgenda) {
+          window.setTimeout(() => {
+            document
+              .getElementById('planos-os-agenda')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 120);
+        }
+      });
   }, []);
 
   const hasActivePaidPlan =
@@ -200,14 +202,15 @@ export default function PlanosPage() {
     }
   }
 
-  async function handleSubscribe(planId: string) {
+  async function handleSubscribe(planId: string, withOsAgenda: boolean) {
     setError('');
-    setSubmitting(planId);
+    const key = withOsAgenda ? `${planId}_os` : planId;
+    setSubmitting(key);
     try {
       const res = await fetch('/api/billing/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId, billingMode, includeOsAgenda }),
+        body: JSON.stringify({ planId, billingMode, includeOsAgenda: withOsAgenda }),
       });
       const data = await res.json();
       if (res.status === 401) {
@@ -425,27 +428,6 @@ export default function PlanosPage() {
           </div>
         )}
 
-        {/* Seletor do adicional opcional OS + Agenda */}
-        <div className="mb-5 p-4 rounded-xl bg-[#ecf6f2] border border-[#bdded3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-bold text-[#14181f]">
-              Incluir módulo Ordens de Serviço + Agenda da Equipe?
-            </p>
-            <p className="text-xs text-[#374151] mt-0.5">
-              OS mobile, agenda por funcionário, painel exclusivo da equipe, lembretes X dias antes e resumo diário. (Start +R$ 20 • Pro +R$ 30 • Business +R$ 40)
-            </p>
-          </div>
-          <label className="inline-flex items-center gap-2 text-sm font-semibold text-[#0f6e56] bg-white border border-[#bdded3] px-3.5 py-2 rounded-lg cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={includeOsAgenda}
-              onChange={(e) => setIncludeOsAgenda(e.target.checked)}
-              className="w-4 h-4 accent-[#0f6e56]"
-            />
-            {includeOsAgenda ? 'OS + Agenda incluído' : 'Adicionar OS + Agenda'}
-          </label>
-        </div>
-
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-[#6e7582] mr-1">
             Forma de pagamento:
@@ -538,11 +520,11 @@ export default function PlanosPage() {
                     <button
                       type="button"
                       disabled={submitting !== null}
-                      onClick={() => handleSubscribe(testPlan.id)}
+                      onClick={() => handleSubscribe(testPlan.id, true)}
                       className="btn-primary min-h-[46px] px-5 text-sm bg-[#9a5b00] hover:bg-[#7d4900]"
                     >
                       <CreditCard className="w-4 h-4" aria-hidden="true" />
-                      {submitting === testPlan.id
+                      {submitting === `${testPlan.id}_os`
                         ? 'Abrindo Mercado Pago...'
                         : isCurrentTestPlan
                         ? `Renovar ${testPlan.name}`
@@ -553,87 +535,168 @@ export default function PlanosPage() {
                 );
               })}
 
-            <div className="grid md:grid-cols-3 gap-5">
-              {plans
-                .filter((p) => !p.isTestOnly)
-                .map((plan) => {
-                  const isCurrentPlan =
-                    hasActivePaidPlan && currentSub?.planId === plan.id;
-                const addonCents = includeOsAgenda ? plan.osAgendaAddonCents ?? 0 : 0;
-                const totalPriceCents = plan.priceCents + addonCents;
-                return (
+            {/* 6 cards: 3 sem OS/Agenda + 3 com OS/Agenda */}
+            {[false, true].map((withOsAgenda) => (
               <div
-                key={plan.id}
-                className={`rounded-xl p-6 flex flex-col border ${
-                  isCurrentPlan || plan.recommended
-                    ? 'border-[#0f6e56] bg-[#fafdfb] ring-1 ring-[#0f6e56]'
-                    : 'border-[#e4e1d8] bg-[#ffffff]'
-                }`}
+                key={withOsAgenda ? 'os' : 'base'}
+                id={withOsAgenda ? 'planos-os-agenda' : 'planos-nfse'}
+                className="space-y-4 scroll-mt-20"
               >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h2 className="text-lg font-bold">{plan.name}</h2>
-                  {isCurrentPlan ? (
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#0f6e56] text-white">
-                      Plano atual
-                    </span>
-                  ) : (
-                    plan.recommended && (
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56]">
-                        Recomendado
-                      </span>
-                    )
-                  )}
-                </div>
-                <p className="text-xs text-[#525866] min-h-[36px] mb-4">{plan.tagline}</p>
-                <div className="mb-5">
-                  <span className="text-3xl font-bold font-mono tabular">
-                    {formatBRL(totalPriceCents / 100)}
-                  </span>
-                  <span className="text-xs text-[#6e7582]"> / mês</span>
-                  <p className="text-xs font-semibold text-[#0f6e56] mt-1 font-mono tabular">
-                    Até {plan.monthlyLimit} notas/mês{includeOsAgenda ? ' + OS e Agenda' : ''}
-                  </p>
-                  {includeOsAgenda && addonCents > 0 && (
-                    <p className="text-[11px] text-[#6e7582] mt-0.5">
-                      Base {formatBRL(plan.priceCents / 100)} + {formatBRL(addonCents / 100)} módulo OS/Agenda
-                    </p>
-                  )}
-                </div>
-                <ul className="space-y-2 text-sm text-[#374151] flex-1 mb-6">
-                  {includeOsAgenda && (
-                    <li className="flex items-start gap-2 font-semibold text-[#0f6e56]">
-                      <Check className="w-4 h-4 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>Ordens de Serviço + Agenda da Equipe + Lembretes + Portal do Funcionário</span>
-                    </li>
-                  )}
-                  {plan.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  disabled={submitting !== null}
-                  onClick={() => handleSubscribe(plan.id)}
-                  className={
-                    isCurrentPlan || plan.recommended
-                      ? 'btn-primary w-full text-sm'
-                      : 'btn-secondary w-full text-sm'
-                  }
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 pb-2 ${
+                    withOsAgenda
+                      ? 'border-b-2 border-[#0f6e56]'
+                      : 'border-b border-[#e4e1d8]'
+                  }`}
                 >
-                  <CreditCard className="w-4 h-4" aria-hidden="true" />
-                  {submitting === plan.id
-                    ? 'Processando...'
-                    : isCurrentPlan
-                    ? `Renovar ${plan.name}`
-                    : `Assinar ${plan.name}${includeOsAgenda ? ' + Agenda' : ''}`}
-                </button>
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        withOsAgenda
+                          ? 'bg-[#0f6e56] text-white'
+                          : 'bg-[#f1efe8] text-[#14181f]'
+                      }`}
+                    >
+                      {withOsAgenda ? (
+                        <CalendarDays className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <FileText className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </span>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-bold text-[#14181f]">
+                          {withOsAgenda
+                            ? 'NFS-e + Ordens de Serviço e Agenda'
+                            : 'Somente Emissor de NFS-e'}
+                        </h2>
+                        {withOsAgenda && (
+                          <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]">
+                            Módulo integrado opcional
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#525866]">
+                        {withOsAgenda
+                          ? 'OS mobile, agenda por funcionário (ou sozinho), painel exclusivo da equipe, lembretes X dias antes, resumo diário e emissão da NFS-e em 1 clique.'
+                          : 'Ideal se você precisa apenas emitir e enviar NFS-e pelo celular ou computador.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-3 gap-5">
+                  {plans
+                    .filter((p) => !p.isTestOnly)
+                    .map((plan) => {
+                      const addonCents = withOsAgenda ? plan.osAgendaAddonCents ?? 0 : 0;
+                      const totalPriceCents = plan.priceCents + addonCents;
+                      const isCurrentPlan =
+                        hasActivePaidPlan &&
+                        currentSub?.planId === plan.id &&
+                        Boolean(currentSub?.includeOsAgenda) === withOsAgenda;
+                      const subKey = withOsAgenda ? `${plan.id}_os` : plan.id;
+                      return (
+                        <div
+                          key={subKey}
+                          className={`rounded-xl p-6 flex flex-col border ${
+                            isCurrentPlan || (withOsAgenda && plan.recommended)
+                              ? 'border-[#0f6e56] bg-[#f4fbf8] ring-2 ring-[#0f6e56]'
+                              : withOsAgenda
+                              ? 'border-[#bdded3] bg-[#fafdfb]'
+                              : plan.recommended
+                              ? 'border-[#0f6e56] bg-[#fafdfb] ring-1 ring-[#0f6e56]'
+                              : 'border-[#e4e1d8] bg-[#ffffff]'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <h3 className="text-lg font-bold">
+                              {plan.name}
+                              {withOsAgenda ? ' + OS e Agenda' : ''}
+                            </h3>
+                            {isCurrentPlan ? (
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#0f6e56] text-white shrink-0">
+                                Plano atual
+                              </span>
+                            ) : (
+                              plan.recommended && (
+                                <span
+                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                                    withOsAgenda
+                                      ? 'bg-[#0f6e56] text-white'
+                                      : 'bg-[#ecf6f2] text-[#0f6e56]'
+                                  }`}
+                                >
+                                  {withOsAgenda ? 'Mais completo' : 'Recomendado'}
+                                </span>
+                              )
+                            )}
+                          </div>
+                          <p className="text-xs text-[#525866] min-h-[36px] mb-4">{plan.tagline}</p>
+                          <div className="mb-5">
+                            <span className="text-3xl font-bold font-mono tabular">
+                              {formatBRL(totalPriceCents / 100)}
+                            </span>
+                            <span className="text-xs text-[#6e7582]"> / mês</span>
+                            <p className="text-xs font-semibold text-[#0f6e56] mt-1 font-mono tabular">
+                              Até {plan.monthlyLimit} notas/mês{withOsAgenda ? ' + OS e Agenda' : ''}
+                            </p>
+                            {withOsAgenda && addonCents > 0 && (
+                              <p className="text-[11px] text-[#6e7582] mt-0.5">
+                                Base {formatBRL(plan.priceCents / 100)} + {formatBRL(addonCents / 100)} módulo opcional
+                              </p>
+                            )}
+                          </div>
+                          <ul className="space-y-2 text-sm text-[#374151] flex-1 mb-6">
+                            {withOsAgenda && (
+                              <li className="p-2.5 rounded-lg bg-[#ecf6f2] border border-[#cde0d8] space-y-1.5 mb-2">
+                                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#0f6e56]">
+                                  Inclui módulo opcional:
+                                </span>
+                                {[
+                                  'Ordens de Serviço (OS) mobile com dados fiscais prontos',
+                                  'Agenda por funcionário (ou sozinho) com visão por período',
+                                  'Painel exclusivo do funcionário (ativar/desativar)',
+                                  'Lembretes X dias antes (e-mail auto + WhatsApp pronto)',
+                                  'Resumo diário + emissão da NFS-e em 1 clique',
+                                ].map((item) => (
+                                  <span key={item} className="flex items-start gap-2 text-xs text-[#1f3b32] font-medium">
+                                    <Check className="w-3.5 h-3.5 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
+                                    <span>{item}</span>
+                                  </span>
+                                ))}
+                              </li>
+                            )}
+                            {plan.features.map((f) => (
+                              <li key={f} className="flex items-start gap-2">
+                                <Check className="w-4 h-4 text-[#0f6e56] shrink-0 mt-0.5" aria-hidden="true" />
+                                <span>{f}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <button
+                            type="button"
+                            disabled={submitting !== null}
+                            onClick={() => handleSubscribe(plan.id, withOsAgenda)}
+                            className={
+                              isCurrentPlan || plan.recommended
+                                ? 'btn-primary w-full text-sm'
+                                : 'btn-secondary w-full text-sm'
+                            }
+                          >
+                            <CreditCard className="w-4 h-4" aria-hidden="true" />
+                            {submitting === subKey
+                              ? 'Processando...'
+                              : isCurrentPlan
+                              ? `Renovar ${plan.name}`
+                              : `Assinar ${plan.name}${withOsAgenda ? ' + Agenda' : ''}`}
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
               </div>
-                  );
-                })}
-            </div>
+            ))}
           </div>
         )}
       </main>

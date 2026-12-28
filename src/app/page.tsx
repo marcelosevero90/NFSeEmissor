@@ -96,13 +96,13 @@ export default async function HomePage() {
           <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-7">
               <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0f6e56] bg-[#ecf6f2] border border-[#bdded3] px-3 py-1 rounded-full mb-5">
-                NFS-e pronta para celular e computador
+                NFS-e + Ordens de Serviço &amp; Agenda no celular e computador
               </p>
               <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.1] text-[#14181f] mb-5">
                 Emita nota fiscal de serviço em menos de 30 segundos.
               </h1>
               <p className="text-base sm:text-lg text-[#525866] leading-relaxed max-w-xl mb-8">
-                Feito para prestadores de serviço, consultórios e pequenas empresas que não querem um ERP pesado. Digite o CNPJ para preencher tudo sozinho, emita pelo celular e envie o link direto no WhatsApp do cliente.
+                Feito para prestadores de serviço, consultórios e pequenas empresas que não querem um ERP pesado. Emita notas direto pelo celular e, se precisar, <strong>ative também Ordens de Serviço e Agenda da Equipe integradas</strong> — com lembretes automáticos e NFS-e já preenchida ao concluir o atendimento.
               </p>
               <div className="flex flex-col sm:flex-row gap-3 mb-6">
                 <Link href="/cadastro?plano=trial" className="btn-primary text-base min-h-[50px] px-6">
@@ -114,7 +114,7 @@ export default async function HomePage() {
                 </a>
               </div>
               <p className="text-xs text-[#6e7582]">
-                7 dias grátis sem cartão (até 5 notas para testar) • Cancele quando quiser • XMLs no Google Drive por 5 anos
+                7 dias grátis sem cartão (inclui NFS-e + OS e Agenda para testar) • Cancele quando quiser • XMLs no Google Drive por 5 anos
               </p>
             </div>
 
@@ -126,6 +126,10 @@ export default async function HomePage() {
                   <span className="font-mono text-xs text-[#0f6e56] font-semibold">Nº 000148</span>
                 </div>
                 <div className="p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#ecf6f2] border border-[#bdded3] text-[11px] font-semibold text-[#0f6e56]">
+                    <span>OS #0042 concluída • Preenchido pela Agenda</span>
+                    <span className="font-mono uppercase text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#bdded3]">Opcional</span>
+                  </div>
                   <div className="p-3 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6e7582] mb-1">
                       Cliente (preenchido pelo CNPJ)
@@ -255,25 +259,38 @@ export default async function HomePage() {
               },
               {
                 icon: ClipboardList,
-                title: 'Ordens de Serviço (opcional)',
+                title: 'Ordens de Serviço',
+                optional: true,
                 desc: 'Crie OS pelo celular com cliente, serviço, valor e impostos prontos. Ao concluir, emita a NFS-e em 1 clique.',
               },
               {
                 icon: CalendarDays,
                 title: 'Agenda da equipe + Lembretes',
+                optional: true,
                 desc: 'Agenda por funcionário (ou sozinho) com visão por período, lembrete automático X dias antes e resumo diário.',
               },
               {
                 icon: UsersRound,
                 title: 'Painel exclusivo do funcionário',
+                optional: true,
                 desc: 'Cada profissional acessa somente a própria agenda pelo celular para acompanhar e concluir atendimentos.',
               },
-            ].map((feat) => {
+            ].map((feat: { icon: typeof QrCode; title: string; desc: string; optional?: boolean }) => {
               const Icon = feat.icon;
               return (
-                <div key={feat.title} className="card p-5">
-                  <div className="w-10 h-10 rounded-lg bg-[#ecf6f2] text-[#0f6e56] flex items-center justify-center mb-4">
-                    <Icon className="w-5 h-5" aria-hidden="true" />
+                <div
+                  key={feat.title}
+                  className={`card p-5 ${feat.optional ? 'border-[#bdded3] bg-[#fafdfb]' : ''}`}
+                >
+                  <div className="flex items-start justify-between gap-2 mb-4">
+                    <div className="w-10 h-10 rounded-lg bg-[#ecf6f2] text-[#0f6e56] flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    {feat.optional && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3] whitespace-nowrap">
+                        Opcional • +OS e Agenda
+                      </span>
+                    )}
                   </div>
                   <h3 className="font-bold text-base mb-1.5">{feat.title}</h3>
                   <p className="text-sm text-[#525866] leading-relaxed">{feat.desc}</p>
