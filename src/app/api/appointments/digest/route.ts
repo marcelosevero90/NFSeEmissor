@@ -12,6 +12,7 @@ import {
   buildDailyDigestWhatsapp,
 } from '@/lib/notifications/agenda-messages';
 import { buildWhatsappShareUrl } from '@/lib/notifications/whatsapp';
+import { sendPlatformWhatsappMessage } from '@/lib/notifications/whatsapp-gateway';
 
 export async function POST(req: Request) {
   const ctx = await getAuthContext();
@@ -22,6 +23,7 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as {
     date?: string;
     sendEmails?: boolean;
+    sendWhatsappAuto?: boolean;
   };
   const dateKey =
     body.date && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : getBrDateKey();
@@ -85,6 +87,7 @@ export async function POST(req: Request) {
   });
 
   let emailsSent = 0;
+  let whatsappSent = 0;
   if (body.sendEmails !== false && ownerEmail) {
     try {
       await sendEmail({
@@ -105,6 +108,13 @@ export async function POST(req: Request) {
       // ignora erro individual para seguir gerando links WhatsApp
     }
   }
+  if (body.sendWhatsappAuto && ownerPhone) {
+    const waRes = await sendPlatformWhatsappMessage({
+      phone: ownerPhone,
+      message: ownerWhatsappText,
+    });
+    if (waRes.dispatched) whatsappSent += 1;
+  }
 
   const staffLinks: Array<{
     id: string;
@@ -113,6 +123,7 @@ export async function POST(req: Request) {
     telefoneWhatsapp: string | null;
     count: number;
     emailSent: boolean;
+    whatsappAutoSent: boolean;
     whatsappUrl: string;
   }> = [];
 
@@ -150,6 +161,17 @@ export async function POST(req: Request) {
       isOwnerSummary: false,
       items: mine,
     });
+    let waSent = false;
+    if (body.sendWhatsappAuto && s.telefoneWhatsapp) {
+      const waRes = await sendPlatformWhatsappMessage({
+        phone: s.telefoneWhatsapp,
+        message: msg,
+      });
+      if (waRes.dispatched) {
+        waSent = true;
+        whatsappSent += 1;
+      }
+    }
     staffLinks.push({
       id: s.id,
       nome: s.nome,
@@ -157,11 +179,12 @@ export async function POST(req: Request) {
       telefoneWhatsapp: s.telefoneWhatsapp,
       count: mine.length,
       emailSent: sent,
+      whatsappAutoSent: waSent,
       whatsappUrl: buildWhatsappShareUrl(s.telefoneWhatsapp, msg),
     });
   }
 
-  if (body.sendEmails !== false) {
+  if (body.sendEmails !== false || body.sendWhatsappAuto) {
     await db
       .update(companies)
       .set({ agendaLastDigestDate: dateKey })
@@ -173,6 +196,7 @@ export async function POST(req: Request) {
     dateKey,
     totalAppointments: allItems.length,
     emailsSent,
+    whatsappSent,
     owner: {
       nome: ctx.user.name,
       email: ownerEmail,

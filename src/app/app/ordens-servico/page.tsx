@@ -24,6 +24,11 @@ export default async function OrdensServicoPage() {
         nome: customers.nome,
         documento: customers.documento,
         telefoneWhatsapp: customers.telefoneWhatsapp,
+        logradouro: customers.logradouro,
+        numero: customers.numero,
+        bairro: customers.bairro,
+        cidade: customers.cidade,
+        uf: customers.uf,
       })
       .from(customers)
       .where(eq(customers.companyId, ctx.activeCompany.id))

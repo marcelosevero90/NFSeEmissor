@@ -98,6 +98,18 @@ async function initDatabase(): Promise<AppDatabase> {
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'plans' AND column_name = 'os_agenda_addon_cents'
           ) AS has_plan_os,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'appointments' AND column_name = 'local_latitude'
+          ) AS has_apt_geo,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'platform_settings' AND column_name = 'whatsapp_provider'
+          ) AS has_wa_gw,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'companies' AND column_name = 'agenda_daily_digest_whatsapp'
+          ) AS has_digest_prefs,
           (SELECT count(*)::int FROM plans) AS plans_count,
           (SELECT count(*)::int FROM lc116_services) AS lc_count
       `);
@@ -113,6 +125,9 @@ async function initDatabase(): Promise<AppDatabase> {
             has_v2?: boolean;
             has_sub_os?: boolean;
             has_plan_os?: boolean;
+            has_apt_geo?: boolean;
+            has_wa_gw?: boolean;
+            has_digest_prefs?: boolean;
             plans_count?: number;
             lc_count?: number;
           }
@@ -128,6 +143,9 @@ async function initDatabase(): Promise<AppDatabase> {
           row?.has_v2 &&
           row?.has_sub_os &&
           row?.has_plan_os &&
+          row?.has_apt_geo &&
+          row?.has_wa_gw &&
+          row?.has_digest_prefs &&
           (row?.plans_count ?? 0) > 0 &&
           (row?.lc_count ?? 0) > 0
       );

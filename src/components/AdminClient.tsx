@@ -22,6 +22,9 @@ import {
   BellRing,
   MessageCircle,
   Send,
+  QrCode,
+  Loader2,
+  Power,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { NativeDialog } from './NativeDialog';
@@ -135,6 +138,12 @@ interface OverviewData {
     id: string;
     notifyWhatsappNumber: string | null;
     notifySenderName: string;
+    whatsappProvider?: 'link' | 'evolution' | 'zapi';
+    whatsappApiUrl?: string;
+    whatsappInstance?: string;
+    hasWhatsappToken?: boolean;
+    hasWhatsappClientToken?: boolean;
+    whatsappConnected?: boolean;
   };
   companies: CompanyAdminRow[];
   users: UserAdminRow[];
@@ -182,6 +191,17 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
   // Configurações e fila de notificações globais
   const [notifyPhone, setNotifyPhone] = useState('');
   const [notifySenderName, setNotifySenderName] = useState('Selo NFS Notificações');
+  const [waProvider, setWaProvider] = useState<'link' | 'evolution' | 'zapi'>('link');
+  const [waApiUrl, setWaApiUrl] = useState('');
+  const [waInstance, setWaInstance] = useState('');
+  const [waToken, setWaToken] = useState('');
+  const [waClientToken, setWaClientToken] = useState('');
+  const [hasWaToken, setHasWaToken] = useState(false);
+  const [hasWaClientToken, setHasWaClientToken] = useState(false);
+  const [waConnected, setWaConnected] = useState(false);
+  const [waQrBase64, setWaQrBase64] = useState<string | null>(null);
+  const [waQrMessage, setWaQrMessage] = useState('');
+  const [waBusy, setWaBusy] = useState(false);
   const [savingNotify, setSavingNotify] = useState(false);
   const [runningCron, setRunningCron] = useState(false);
   const [reminderQueue, setReminderQueue] = useState<
@@ -253,6 +273,12 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
       if (json.platformSettings) {
         setNotifyPhone(json.platformSettings.notifyWhatsappNumber ?? '');
         setNotifySenderName(json.platformSettings.notifySenderName ?? 'Selo NFS Notificações');
+        setWaProvider(json.platformSettings.whatsappProvider ?? 'link');
+        setWaApiUrl(json.platformSettings.whatsappApiUrl ?? '');
+        setWaInstance(json.platformSettings.whatsappInstance ?? '');
+        setHasWaToken(Boolean(json.platformSettings.hasWhatsappToken));
+        setHasWaClientToken(Boolean(json.platformSettings.hasWhatsappClientToken));
+        setWaConnected(Boolean(json.platformSettings.whatsappConnected));
       }
       setLinkAccModal((prev) =>
         prev ? (json.accountants as AccountantAdminRow[]).find((a) => a.id === prev.id) ?? null : null
@@ -273,6 +299,12 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
       if (json.settings) {
         setNotifyPhone(json.settings.notifyWhatsappNumber ?? '');
         setNotifySenderName(json.settings.notifySenderName ?? 'Selo NFS Notificações');
+        setWaProvider(json.settings.whatsappProvider ?? 'link');
+        setWaApiUrl(json.settings.whatsappApiUrl ?? '');
+        setWaInstance(json.settings.whatsappInstance ?? '');
+        setHasWaToken(Boolean(json.settings.hasWhatsappToken));
+        setHasWaClientToken(Boolean(json.settings.hasWhatsappClientToken));
+        setWaConnected(Boolean(json.settings.whatsappConnected));
       }
     } catch {
       // ignora erro transitório
@@ -283,6 +315,31 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
     load();
     loadReminders();
   }, [load, loadReminders]);
+
+  // Polling de status enquanto QR Code está aberto aguardando leitura
+  useEffect(() => {
+    if (!waQrBase64 || waConnected) return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await fetch('/api/admin/whatsapp', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const d = await res.json();
+        if (d.connected) {
+          setWaConnected(true);
+          setWaQrBase64(null);
+          setWaQrMessage('');
+          setFeedback('WhatsApp conectado com sucesso! Os envios diários agora sairão automaticamente.');
+        }
+      } catch {
+        // segue tentando
+      }
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [waQrBase64, waConnected]);
 
   async function handleSaveNotifySettings(e: React.FormEvent) {
     e.preventDefault();
@@ -295,17 +352,65 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
         body: JSON.stringify({
           notifyWhatsappNumber: notifyPhone || null,
           notifySenderName: notifySenderName.trim() || 'Selo NFS Notificações',
+          whatsappProvider: waProvider,
+          whatsappApiUrl: waApiUrl || null,
+          whatsappInstance: waInstance || null,
+          whatsappToken: waToken || null,
+          whatsappClientToken: waClientToken || null,
         }),
       });
+      const d = await res.json();
       if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        setError(d.error || 'Erro ao salvar telefone remetente.');
+        setError(d.error || 'Erro ao salvar configuração.');
         return;
       }
-      setFeedback('Número genérico de notificações salvo!');
+      setWaToken('');
+      setWaClientToken('');
+      if (d.settings) {
+        setHasWaToken(Boolean(d.settings.hasWhatsappToken));
+        setHasWaClientToken(Boolean(d.settings.hasWhatsappClientToken));
+        setWaConnected(Boolean(d.settings.whatsappConnected));
+      }
+      setFeedback('Configurações de WhatsApp e notificações salvas!');
       await loadReminders();
     } finally {
       setSavingNotify(false);
+    }
+  }
+
+  async function handleWaAction(action: 'qrcode' | 'disconnect' | 'test') {
+    setWaBusy(true);
+    setError('');
+    try {
+      const res = await fetch('/api/admin/whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, testPhone: notifyPhone }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || 'Falha ao comunicar com o gateway WhatsApp.');
+        return;
+      }
+      if (action === 'qrcode') {
+        if (d.connected) {
+          setWaConnected(true);
+          setWaQrBase64(null);
+          setFeedback(d.message || 'WhatsApp já conectado!');
+        } else {
+          setWaQrBase64(d.qrCodeBase64 ?? null);
+          setWaQrMessage(d.message ?? 'Escaneie o QR Code com o WhatsApp.');
+        }
+      } else if (action === 'disconnect') {
+        setWaConnected(false);
+        setWaQrBase64(null);
+        setWaQrMessage('');
+        setFeedback('WhatsApp desconectado.');
+      } else if (action === 'test') {
+        setFeedback('Mensagem de teste enviada automaticamente pelo WhatsApp!');
+      }
+    } finally {
+      setWaBusy(false);
     }
   }
 
@@ -320,7 +425,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
         return;
       }
       setFeedback(
-        `Rotina executada: ${d.agendaRemindersSent ?? 0} lembrete(s) de agenda, ${d.agendaDigestsSent ?? 0} resumo(s) diário(s), ${d.certAlertsSent ?? 0} alerta(s) de Certificado.`
+        `Rotina executada: ${d.agendaRemindersSent ?? 0} e-mail(s) e ${d.agendaWhatsappRemindersSent ?? 0} WhatsApp(s) de lembrete • ${d.agendaDigestsSent ?? 0} e-mail(s) e ${d.agendaWhatsappDigestsSent ?? 0} WhatsApp(s) de resumo diário.`
       );
       await loadReminders();
     } finally {
@@ -962,23 +1067,37 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                     <div>
                       <h2 className="text-base font-bold flex items-center gap-2 text-[#14181f]">
                         <BellRing className="w-5 h-5 text-[#0f6e56]" aria-hidden="true" />
-                        Telefone genérico remetente (WhatsApp da plataforma)
+                        Envio automático diário (WhatsApp QR Code + E-mail)
                       </h2>
                       <p className="text-xs text-[#525866] mt-0.5">
-                        Configure seu número que será exibido como central de envio nas mensagens. Todas as mensagens já incluem os dados completos da empresa cliente + serviço + data/hora.
+                        Cadastre seu telefone, conecte via QR Code (Evolution API ou Z-API) e todos os dias às 08h00 (BRT) o sistema dispara automaticamente os lembretes e resumos.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={runningCron}
-                      onClick={handleRunDailyCron}
-                      className="btn-secondary text-xs min-h-[38px] shrink-0"
-                    >
-                      <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                      {runningCron ? 'Disparando...' : 'Disparar e-mails do dia'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {waConnected ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          WhatsApp Conectado
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#fef6e7] text-[#9a5b00] border border-[#f3d9a8]">
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          {waProvider === 'link' ? 'Modo manual (wa.me)' : 'Desconectado'}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={runningCron}
+                        onClick={handleRunDailyCron}
+                        className="btn-secondary text-xs min-h-[38px]"
+                      >
+                        <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                        {runningCron ? 'Disparando...' : 'Disparar rotina diária agora'}
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid sm:grid-cols-2 gap-3">
+
+                  <div className="grid sm:grid-cols-3 gap-3">
                     <div>
                       <label htmlFor="adm-notify-phone" className="field-label">Seu telefone / WhatsApp de envio</label>
                       <input
@@ -999,8 +1118,146 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                         className="input-field"
                       />
                     </div>
+                    <div>
+                      <label htmlFor="adm-wa-prov" className="field-label">Modo de envio WhatsApp</label>
+                      <select
+                        id="adm-wa-prov"
+                        value={waProvider}
+                        onChange={(e) => setWaProvider(e.target.value as 'link' | 'evolution' | 'zapi')}
+                        className="input-field"
+                      >
+                        <option value="link">Manual (link wa.me)</option>
+                        <option value="evolution">Automático — Evolution API (QR Code)</option>
+                        <option value="zapi">Automático — Z-API (QR Code)</option>
+                      </select>
+                    </div>
                   </div>
-                  <div className="flex justify-end">
+
+                  {waProvider !== 'link' && (
+                    <div className="p-4 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] space-y-3">
+                      <p className="text-xs text-[#525866]">
+                        <strong>Por que precisa da Evolution API ou Z-API?</strong> A Vercel Serverless não mantém conexão aberta com o WhatsApp Web por conta própria. Conectando sua instância (Evolution API ou Z-API), o <strong>QR Code aparece aqui embaixo</strong> e os envios automáticos rodam todos os dias sem precisar abrir o celular.
+                      </p>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        {waProvider === 'evolution' && (
+                          <div>
+                            <label htmlFor="adm-wa-url" className="field-label">URL do servidor Evolution API *</label>
+                            <input
+                              id="adm-wa-url"
+                              value={waApiUrl}
+                              onChange={(e) => setWaApiUrl(e.target.value)}
+                              placeholder="https://evolution.seudominio.com.br"
+                              className="input-field text-xs font-mono"
+                            />
+                          </div>
+                        )}
+                        <div>
+                          <label htmlFor="adm-wa-inst" className="field-label">
+                            {waProvider === 'zapi' ? 'Instance ID (Z-API) *' : 'Nome da instância *'}
+                          </label>
+                          <input
+                            id="adm-wa-inst"
+                            value={waInstance}
+                            onChange={(e) => setWaInstance(e.target.value)}
+                            placeholder={waProvider === 'zapi' ? '3C9F...' : 'selonfs-central'}
+                            className="input-field text-xs font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="adm-wa-tok" className="field-label">
+                            {waProvider === 'zapi' ? 'Token (Z-API)' : 'API Key (Evolution)'}{' '}
+                            {hasWaToken ? '• já salvo (preencha só para trocar)' : '*'}
+                          </label>
+                          <input
+                            id="adm-wa-tok"
+                            type="password"
+                            value={waToken}
+                            onChange={(e) => setWaToken(e.target.value)}
+                            placeholder={hasWaToken ? '••••••••••••' : 'Cole a chave/token'}
+                            className="input-field text-xs font-mono"
+                          />
+                        </div>
+                        {waProvider === 'zapi' && (
+                          <div>
+                            <label htmlFor="adm-wa-ctok" className="field-label">
+                              Client-Token (opcional){' '}
+                              {hasWaClientToken ? '• já salvo' : ''}
+                            </label>
+                            <input
+                              id="adm-wa-ctok"
+                              type="password"
+                              value={waClientToken}
+                              onChange={(e) => setWaClientToken(e.target.value)}
+                              placeholder={hasWaClientToken ? '••••••••' : 'Opcional'}
+                              className="input-field text-xs font-mono"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {waQrBase64 && !waConnected && (
+                        <div className="p-4 rounded-xl bg-white border border-[#bdded3] flex flex-col sm:flex-row items-center gap-4">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={waQrBase64}
+                            alt="QR Code para conectar WhatsApp"
+                            className="w-52 h-52 rounded-lg border border-[#e4e1d8] bg-white p-2"
+                          />
+                          <div className="space-y-2 text-center sm:text-left">
+                            <p className="text-sm font-bold text-[#14181f]">
+                              Leia o QR Code com o WhatsApp
+                            </p>
+                            <p className="text-xs text-[#525866] leading-relaxed">{waQrMessage}</p>
+                            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f6e56]">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                              Aguardando confirmação automática...
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      {waProvider !== 'link' && !waConnected && (
+                        <button
+                          type="button"
+                          disabled={waBusy}
+                          onClick={() => handleWaAction('qrcode')}
+                          className="btn-secondary text-xs min-h-[40px] border-[#0f6e56] text-[#0f6e56]"
+                        >
+                          {waBusy ? (
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <QrCode className="w-4 h-4" aria-hidden="true" />
+                          )}
+                          Conectar via QR Code
+                        </button>
+                      )}
+                      {waProvider !== 'link' && waConnected && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={waBusy}
+                            onClick={() => handleWaAction('test')}
+                            className="btn-secondary text-xs min-h-[40px]"
+                          >
+                            <MessageCircle className="w-4 h-4 text-[#0f6e56]" aria-hidden="true" />
+                            Enviar teste no meu WhatsApp
+                          </button>
+                          <button
+                            type="button"
+                            disabled={waBusy}
+                            onClick={() => handleWaAction('disconnect')}
+                            className="btn-secondary text-xs min-h-[40px] text-[#b42318]"
+                          >
+                            <Power className="w-4 h-4" aria-hidden="true" />
+                            Desconectar
+                          </button>
+                        </>
+                      )}
+                    </div>
                     <button type="submit" disabled={savingNotify} className="btn-primary text-sm">
                       {savingNotify ? 'Salvando...' : 'Salvar configuração'}
                     </button>

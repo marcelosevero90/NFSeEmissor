@@ -18,8 +18,12 @@ import {
   Clock,
   MapPin,
   Users,
+  UserPlus,
 } from 'lucide-react';
 import { NativeDialog } from './NativeDialog';
+import { QuickCustomerModal, type QuickCustomerCreated } from './QuickCustomerModal';
+import { LocationPicker } from './LocationPicker';
+import { FreeMapViewer, buildCustomerAddressString } from './FreeMapViewer';
 import { formatBRL, formatPhone } from '@/lib/validators';
 
 interface CustomerOpt {
@@ -28,6 +32,11 @@ interface CustomerOpt {
   documento: string;
   email: string | null;
   telefoneWhatsapp: string | null;
+  logradouro?: string | null;
+  numero?: string | null;
+  bairro?: string | null;
+  cidade?: string | null;
+  uf?: string | null;
 }
 
 interface ServiceOpt {
@@ -48,6 +57,9 @@ interface OrderOpt {
   codigoLc116: string;
   codigoNbs: string | null;
   valorServicos: number;
+  localAtendimento?: string | null;
+  localLatitude?: number | null;
+  localLongitude?: number | null;
 }
 
 interface StaffRow {
@@ -70,6 +82,8 @@ interface AppointmentRow {
   codigoNbs: string | null;
   valorEstimado: number;
   localAtendimento: string | null;
+  localLatitude?: number | null;
+  localLongitude?: number | null;
   inicioEm: string;
   fimEm: string;
   status: string;
@@ -77,7 +91,17 @@ interface AppointmentRow {
   reminderEmailSentAt: string | null;
   reminderWhatsappSentAt: string | null;
   invoiceId: string | null;
-  customer: { id: string; nome: string; email: string | null; telefoneWhatsapp: string | null } | null;
+  customer: {
+    id: string;
+    nome: string;
+    email: string | null;
+    telefoneWhatsapp: string | null;
+    logradouro?: string | null;
+    numero?: string | null;
+    bairro?: string | null;
+    cidade?: string | null;
+    uf?: string | null;
+  } | null;
   staff: { id: string; nome: string; corAgenda: string } | null;
   serviceOrder: { id: string; numero: number; status: string } | null;
   invoice: { id: string; numero: number; publicToken: string } | null;
@@ -90,6 +114,8 @@ interface AgendaSettings {
   agendaReminderSendEmail: boolean;
   agendaReminderSendWhatsapp: boolean;
   agendaDailyDigestEnabled: boolean;
+  agendaDailyDigestEmail: boolean;
+  agendaDailyDigestWhatsapp: boolean;
   agendaReminderCustomNote: string;
   agendaLastDigestDate: string | null;
 }
@@ -164,6 +190,9 @@ export function AgendaClient({
   const [toDate, setToDate] = useState(addDaysKey(today, 6));
   const [staffFilter, setStaffFilter] = useState('todos');
 
+  const [customerList, setCustomerList] = useState<CustomerOpt[]>(customers);
+  const [quickCustOpen, setQuickCustOpen] = useState(false);
+  const [openMapAptId, setOpenMapAptId] = useState<string | null>(null);
   const [appointments, setAppointments] = useState<AppointmentRow[]>([]);
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [settings, setSettings] = useState<AgendaSettings>({
@@ -172,10 +201,13 @@ export function AgendaClient({
     agendaReminderSendEmail: true,
     agendaReminderSendWhatsapp: true,
     agendaDailyDigestEnabled: true,
+    agendaDailyDigestEmail: true,
+    agendaDailyDigestWhatsapp: true,
     agendaReminderCustomNote: '',
     agendaLastDigestDate: null,
   });
   const [platformWaNumber, setPlatformWaNumber] = useState<string | null>(null);
+  const [platformWaConnected, setPlatformWaConnected] = useState(false);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
@@ -194,6 +226,8 @@ export function AgendaClient({
     codigoNbs: services[0]?.codigoNbs ?? '',
     valorEstimado: services[0] ? String(services[0].valorSugerido || '') : '',
     localAtendimento: '',
+    localLatitude: null as number | null,
+    localLongitude: null as number | null,
     date: today,
     startTime: '09:00',
     endTime: '10:00',
@@ -235,6 +269,7 @@ export function AgendaClient({
         setCfgForm(data.agendaSettings);
       }
       setPlatformWaNumber(data.platformWhatsappNumber ?? null);
+      setPlatformWaConnected(Boolean(data.platformWhatsappConnected));
     } catch {
       setError('Falha de rede ao carregar agenda.');
     } finally {
@@ -272,6 +307,9 @@ export function AgendaClient({
       codigoLc116: o.codigoLc116,
       codigoNbs: o.codigoNbs ?? '',
       valorEstimado: String(o.valorServicos),
+      localAtendimento: o.localAtendimento ?? f.localAtendimento,
+      localLatitude: o.localLatitude ?? f.localLatitude,
+      localLongitude: o.localLongitude ?? f.localLongitude,
       criarOs: false,
     }));
   }
@@ -314,6 +352,8 @@ export function AgendaClient({
           codigoNbs: aptForm.codigoNbs || null,
           valorEstimado: Number(aptForm.valorEstimado.replace(',', '.')) || 0,
           localAtendimento: aptForm.localAtendimento || null,
+          localLatitude: aptForm.localLatitude,
+          localLongitude: aptForm.localLongitude,
           inicioEm,
           fimEm,
           status: 'agendado',
@@ -327,7 +367,15 @@ export function AgendaClient({
         return;
       }
       setNewOpen(false);
-      setAptForm((f) => ({ ...f, titulo: '', observacoes: '', serviceOrderId: '' }));
+      setAptForm((f) => ({
+        ...f,
+        titulo: '',
+        observacoes: '',
+        serviceOrderId: '',
+        localAtendimento: '',
+        localLatitude: null,
+        localLongitude: null,
+      }));
       setFeedback(data.serviceOrderId ? 'Agendamento criado com OS vinculada!' : 'Agendamento criado!');
       await load();
     } finally {
@@ -666,12 +714,37 @@ export function AgendaClient({
                               {a.customer?.telefoneWhatsapp ? ` • ${formatPhone(a.customer.telefoneWhatsapp)}` : ''}
                               {a.customer?.email ? ` • ${a.customer.email}` : ''}
                             </p>
-                            {a.localAtendimento && (
-                              <p className="text-xs text-[#525866] inline-flex items-center gap-1">
-                                <MapPin className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
-                                {a.localAtendimento}
-                              </p>
-                            )}
+                            {(() => {
+                              const displayAddr =
+                                a.localAtendimento || buildCustomerAddressString(a.customer);
+                              if (!displayAddr && typeof a.localLatitude !== 'number') return null;
+                              const mapExpanded = openMapAptId === a.id;
+                              return (
+                                <div className="space-y-2 pt-1">
+                                  <div className="flex flex-wrap items-center gap-3 text-xs text-[#525866]">
+                                    <span className="inline-flex items-center gap-1 min-w-0">
+                                      <MapPin className="w-3.5 h-3.5 text-[#0f6e56] shrink-0" aria-hidden="true" />
+                                      <span className="truncate">{displayAddr || 'Localização GPS marcada'}</span>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setOpenMapAptId(mapExpanded ? null : a.id)}
+                                      className="text-xs font-semibold text-[#0f6e56] hover:underline cursor-pointer shrink-0"
+                                    >
+                                      {mapExpanded ? 'Ocultar mapa' : 'Ver mapa'}
+                                    </button>
+                                  </div>
+                                  {mapExpanded && (
+                                    <FreeMapViewer
+                                      address={displayAddr}
+                                      latitude={a.localLatitude}
+                                      longitude={a.localLongitude}
+                                      height={200}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                           {a.valorEstimado > 0 && (
                             <span className="text-base font-bold font-mono tabular text-[#14181f] shrink-0">
@@ -801,7 +874,17 @@ export function AgendaClient({
 
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="apt-cust" className="field-label">Cliente *</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="apt-cust" className="field-label mb-0">Cliente *</label>
+                <button
+                  type="button"
+                  onClick={() => setQuickCustOpen(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f6e56] hover:underline cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Novo cliente
+                </button>
+              </div>
               <select
                 id="apt-cust"
                 required
@@ -810,7 +893,7 @@ export function AgendaClient({
                 className="input-field"
               >
                 <option value="">Selecione...</option>
-                {customers.map((c) => (
+                {customerList.map((c) => (
                   <option key={c.id} value={c.id}>{c.nome}</option>
                 ))}
               </select>
@@ -924,14 +1007,22 @@ export function AgendaClient({
             />
           </div>
 
-          <div>
-            <label htmlFor="apt-local" className="field-label">Local do atendimento (opcional)</label>
-            <input
-              id="apt-local"
+          <div className="p-3.5 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
+            <LocationPicker
               value={aptForm.localAtendimento}
-              onChange={(e) => setAptForm((f) => ({ ...f, localAtendimento: e.target.value }))}
-              placeholder="Endereço, sala ou link online"
-              className="input-field"
+              latitude={aptForm.localLatitude}
+              longitude={aptForm.localLongitude}
+              customerAddress={buildCustomerAddressString(
+                customerList.find((c) => c.id === aptForm.customerId)
+              )}
+              onChange={(loc) =>
+                setAptForm((f) => ({
+                  ...f,
+                  localAtendimento: loc.address,
+                  localLatitude: loc.latitude,
+                  localLongitude: loc.longitude,
+                }))
+              }
             />
           </div>
 
@@ -967,76 +1058,116 @@ export function AgendaClient({
       >
         <form onSubmit={handleSaveSettings} className="space-y-4">
           <p className="text-xs text-[#525866] leading-relaxed">
-            Os e-mails saem automaticamente todos os dias às 08h00 (BRT). Os links de WhatsApp já vêm prontos com os dados de <strong>{companyName}</strong>, serviço, profissional, data e hora
+            Os envios automáticos rodam diariamente às 08h00 (BRT) com os dados de <strong>{companyName}</strong>, serviço, profissional, data e hora
             {platformWaNumber ? ` (central: ${formatPhone(platformWaNumber)})` : ''}.
+            {platformWaConnected ? (
+              <span className="block text-[#0f6e56] font-semibold mt-1">
+                ✓ WhatsApp automático conectado e ativo na plataforma.
+              </span>
+            ) : (
+              <span className="block text-[#9a5b00] mt-1">
+                WhatsApp em modo link rápido (wa.me) até a conexão via QR Code no servidor.
+              </span>
+            )}
           </p>
 
-          <label className="flex items-center gap-2 text-sm font-semibold text-[#14181f] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={cfgForm.agendaReminderEnabled}
-              onChange={(e) => setCfgForm((f) => ({ ...f, agendaReminderEnabled: e.target.checked }))}
-              className="w-4 h-4 accent-[#0f6e56]"
-            />
-            Ativar lembrete automático de atendimento para clientes
-          </label>
+          {/* Bloco 1: Notificar meu cliente */}
+          <div className="p-3.5 rounded-lg bg-[#f4f8f6] border border-[#cde0d8] space-y-3">
+            <label className="flex items-center gap-2 text-sm font-bold text-[#14181f] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfgForm.agendaReminderEnabled}
+                onChange={(e) => setCfgForm((f) => ({ ...f, agendaReminderEnabled: e.target.checked }))}
+                className="w-4 h-4 accent-[#0f6e56]"
+              />
+              1. Notificar meu cliente antes do atendimento
+            </label>
 
-          <div>
-            <label htmlFor="cfg-days" className="field-label">Avisar cliente quantos dias antes?</label>
-            <input
-              id="cfg-days"
-              type="number"
-              min={0}
-              max={30}
-              value={cfgForm.agendaReminderDaysBefore}
-              onChange={(e) =>
-                setCfgForm((f) => ({ ...f, agendaReminderDaysBefore: Number(e.target.value) }))
-              }
-              className="input-field font-mono w-32"
-            />
-            <p className="text-xs text-[#6e7582] mt-1">Ex: 0 = no mesmo dia, 1 = um dia antes, 2 = dois dias antes.</p>
+            {cfgForm.agendaReminderEnabled && (
+              <div className="space-y-2.5 pl-6">
+                <div>
+                  <label htmlFor="cfg-days" className="field-label">Avisar cliente quantos dias antes?</label>
+                  <input
+                    id="cfg-days"
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={cfgForm.agendaReminderDaysBefore}
+                    onChange={(e) =>
+                      setCfgForm((f) => ({ ...f, agendaReminderDaysBefore: Number(e.target.value) }))
+                    }
+                    className="input-field font-mono w-28 min-h-[38px]"
+                  />
+                  <p className="text-[11px] text-[#6e7582] mt-1">0 = mesmo dia • 1 = um dia antes • 2 = dois dias antes.</p>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs font-medium text-[#374151] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cfgForm.agendaReminderSendWhatsapp}
+                    onChange={(e) => setCfgForm((f) => ({ ...f, agendaReminderSendWhatsapp: e.target.checked }))}
+                    className="w-4 h-4 accent-[#0f6e56]"
+                  />
+                  Enviar lembrete por WhatsApp
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium text-[#374151] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cfgForm.agendaReminderSendEmail}
+                    onChange={(e) => setCfgForm((f) => ({ ...f, agendaReminderSendEmail: e.target.checked }))}
+                    className="w-4 h-4 accent-[#0f6e56]"
+                  />
+                  Enviar lembrete por e-mail (se o cliente tiver e-mail cadastrado)
+                </label>
+                <div>
+                  <label htmlFor="cfg-note" className="field-label">Observação fixa nos lembretes (opcional)</label>
+                  <textarea
+                    id="cfg-note"
+                    rows={2}
+                    value={cfgForm.agendaReminderCustomNote}
+                    onChange={(e) => setCfgForm((f) => ({ ...f, agendaReminderCustomNote: e.target.value }))}
+                    placeholder="Ex: Chegar com 10 min de antecedência."
+                    className="input-field text-xs"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="space-y-2">
-            <label className="flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfgForm.agendaReminderSendEmail}
-                onChange={(e) => setCfgForm((f) => ({ ...f, agendaReminderSendEmail: e.target.checked }))}
-                className="w-4 h-4 accent-[#0f6e56]"
-              />
-              Enviar lembrete por e-mail (quando o cliente tiver e-mail cadastrado)
-            </label>
-            <label className="flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfgForm.agendaReminderSendWhatsapp}
-                onChange={(e) => setCfgForm((f) => ({ ...f, agendaReminderSendWhatsapp: e.target.checked }))}
-                className="w-4 h-4 accent-[#0f6e56]"
-              />
-              Gerar lembrete para WhatsApp (envio pela fila do Admin / link wa.me)
-            </label>
-            <label className="flex items-center gap-2 text-sm text-[#374151] cursor-pointer">
+          {/* Bloco 2: Receber resumo diário da agenda */}
+          <div className="p-3.5 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] space-y-3">
+            <label className="flex items-center gap-2 text-sm font-bold text-[#14181f] cursor-pointer">
               <input
                 type="checkbox"
                 checked={cfgForm.agendaDailyDigestEnabled}
                 onChange={(e) => setCfgForm((f) => ({ ...f, agendaDailyDigestEnabled: e.target.checked }))}
                 className="w-4 h-4 accent-[#0f6e56]"
               />
-              Enviar 1x ao dia o resumo da agenda (dono + cada funcionário)
+              2. Receber minha agenda todo dia (dono e funcionários)
             </label>
-          </div>
 
-          <div>
-            <label htmlFor="cfg-note" className="field-label">Observação fixa nos lembretes (opcional)</label>
-            <textarea
-              id="cfg-note"
-              rows={2}
-              value={cfgForm.agendaReminderCustomNote}
-              onChange={(e) => setCfgForm((f) => ({ ...f, agendaReminderCustomNote: e.target.value }))}
-              placeholder="Ex: Chegar com 10 min de antecedência."
-              className="input-field text-sm"
-            />
+            {cfgForm.agendaDailyDigestEnabled && (
+              <div className="space-y-2 pl-6">
+                <label className="flex items-center gap-2 text-xs font-medium text-[#374151] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cfgForm.agendaDailyDigestWhatsapp}
+                    onChange={(e) => setCfgForm((f) => ({ ...f, agendaDailyDigestWhatsapp: e.target.checked }))}
+                    className="w-4 h-4 accent-[#0f6e56]"
+                  />
+                  Receber resumo diário por WhatsApp
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium text-[#374151] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cfgForm.agendaDailyDigestEmail}
+                    onChange={(e) => setCfgForm((f) => ({ ...f, agendaDailyDigestEmail: e.target.checked }))}
+                    className="w-4 h-4 accent-[#0f6e56]"
+                  />
+                  Receber resumo diário por e-mail
+                </label>
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -1130,6 +1261,16 @@ export function AgendaClient({
           </div>
         )}
       </NativeDialog>
+
+      <QuickCustomerModal
+        open={quickCustOpen}
+        onClose={() => setQuickCustOpen(false)}
+        onCreated={(c: QuickCustomerCreated) => {
+          setCustomerList((prev) => [c, ...prev]);
+          setAptForm((f) => ({ ...f, customerId: c.id }));
+          setFeedback(`Cliente "${c.nome}" cadastrado e selecionado!`);
+        }}
+      />
     </div>
   );
 }

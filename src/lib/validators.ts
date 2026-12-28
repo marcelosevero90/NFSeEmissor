@@ -313,7 +313,9 @@ export const serviceOrderSchema = z.object({
   dataPrevista: z.string().optional().nullable(),
   agendarInicioEm: z.string().optional().nullable(),
   agendarFimEm: z.string().optional().nullable(),
-  localAtendimento: z.string().trim().max(200).optional().nullable(),
+  localAtendimento: z.string().trim().max(240).optional().nullable(),
+  localLatitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+  localLongitude: z.coerce.number().min(-180).max(180).optional().nullable(),
 });
 
 export const appointmentSchema = z.object({
@@ -327,6 +329,8 @@ export const appointmentSchema = z.object({
   codigoNbs: z.string().trim().optional().nullable(),
   valorEstimado: z.coerce.number().min(0).default(0),
   localAtendimento: z.string().trim().max(240).optional().nullable(),
+  localLatitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+  localLongitude: z.coerce.number().min(-180).max(180).optional().nullable(),
   inicioEm: z.string().min(1, 'Informe a data e hora de início.'),
   fimEm: z.string().min(1, 'Informe a data e hora de término.'),
   status: z
@@ -342,5 +346,7 @@ export const agendaSettingsSchema = z.object({
   agendaReminderSendEmail: z.boolean(),
   agendaReminderSendWhatsapp: z.boolean(),
   agendaDailyDigestEnabled: z.boolean(),
+  agendaDailyDigestEmail: z.boolean().default(true),
+  agendaDailyDigestWhatsapp: z.boolean().default(true),
   agendaReminderCustomNote: z.string().trim().max(500).optional().nullable(),
 });

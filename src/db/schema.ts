@@ -122,6 +122,8 @@ export const companies = pgTable(
     agendaReminderSendEmail: boolean('agenda_reminder_send_email').default(true).notNull(),
     agendaReminderSendWhatsapp: boolean('agenda_reminder_send_whatsapp').default(true).notNull(),
     agendaDailyDigestEnabled: boolean('agenda_daily_digest_enabled').default(true).notNull(),
+    agendaDailyDigestEmail: boolean('agenda_daily_digest_email').default(true).notNull(),
+    agendaDailyDigestWhatsapp: boolean('agenda_daily_digest_whatsapp').default(true).notNull(),
     agendaReminderCustomNote: text('agenda_reminder_custom_note'),
     agendaLastDigestDate: text('agenda_last_digest_date'),
     lgpdAceitoEm: timestamp('lgpd_aceito_em', { withTimezone: true }),
@@ -405,6 +407,13 @@ export const platformSettings = pgTable('platform_settings', {
   id: text('id').primaryKey(), // 'default'
   notifyWhatsappNumber: text('notify_whatsapp_number'),
   notifySenderName: text('notify_sender_name').notNull().default('Selo NFS Notificações'),
+  whatsappProvider: text('whatsapp_provider').notNull().default('link'), // 'link' | 'evolution' | 'zapi'
+  whatsappApiUrl: text('whatsapp_api_url'),
+  whatsappInstance: text('whatsapp_instance'),
+  whatsappTokenEnc: text('whatsapp_token_enc'),
+  whatsappClientTokenEnc: text('whatsapp_client_token_enc'),
+  whatsappConnected: boolean('whatsapp_connected').notNull().default(false),
+  whatsappConnectedAt: timestamp('whatsapp_connected_at', { withTimezone: true }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -464,6 +473,9 @@ export const serviceOrders = pgTable(
     aliquotaInss: doublePrecision('aliquota_inss').notNull().default(0),
     status: text('status').notNull().default('aberta'), // 'aberta' | 'agendada' | 'em_andamento' | 'concluida' | 'faturada' | 'cancelada'
     prioridade: text('prioridade').notNull().default('normal'), // 'baixa' | 'normal' | 'alta' | 'urgente'
+    localAtendimento: text('local_atendimento'),
+    localLatitude: doublePrecision('local_latitude'),
+    localLongitude: doublePrecision('local_longitude'),
     dataPrevista: timestamp('data_prevista', { withTimezone: true }),
     concluidaEm: timestamp('concluida_em', { withTimezone: true }),
     invoiceId: text('invoice_id').references(() => invoices.id, { onDelete: 'set null' }),
@@ -499,6 +511,8 @@ export const appointments = pgTable(
     codigoNbs: text('codigo_nbs'),
     valorEstimado: doublePrecision('valor_estimado').notNull().default(0),
     localAtendimento: text('local_atendimento'),
+    localLatitude: doublePrecision('local_latitude'),
+    localLongitude: doublePrecision('local_longitude'),
     inicioEm: timestamp('inicio_em', { withTimezone: true }).notNull(),
     fimEm: timestamp('fim_em', { withTimezone: true }).notNull(),
     status: text('status').notNull().default('agendado'), // 'agendado' | 'confirmado' | 'em_atendimento' | 'concluido' | 'cancelado' | 'nao_compareceu'

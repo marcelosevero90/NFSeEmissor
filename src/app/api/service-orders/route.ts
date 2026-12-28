@@ -30,6 +30,9 @@ export async function GET(req: Request) {
         email: customers.email,
         cidade: customers.cidade,
         uf: customers.uf,
+        logradouro: customers.logradouro,
+        numero: customers.numero,
+        bairro: customers.bairro,
       })
       .from(customers)
       .where(eq(customers.companyId, ctx.activeCompany.id)),
@@ -141,6 +144,9 @@ export async function POST(req: Request) {
     aliquotaInss: d.aliquotaInss,
     status: initialStatus,
     prioridade: d.prioridade,
+    localAtendimento: d.localAtendimento || null,
+    localLatitude: d.localLatitude ?? null,
+    localLongitude: d.localLongitude ?? null,
     dataPrevista: d.dataPrevista ? new Date(d.dataPrevista) : null,
     concluidaEm: initialStatus === 'concluida' ? new Date() : null,
   });
@@ -166,6 +172,8 @@ export async function POST(req: Request) {
         codigoNbs: d.codigoNbs || null,
         valorEstimado: d.valorServicos,
         localAtendimento: d.localAtendimento || null,
+        localLatitude: d.localLatitude ?? null,
+        localLongitude: d.localLongitude ?? null,
         inicioEm: startDate,
         fimEm: endDate > startDate ? endDate : new Date(startDate.getTime() + 60 * 60 * 1000),
         status: 'agendado',

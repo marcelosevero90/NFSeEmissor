@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS companies (
   agenda_reminder_send_email BOOLEAN NOT NULL DEFAULT TRUE,
   agenda_reminder_send_whatsapp BOOLEAN NOT NULL DEFAULT TRUE,
   agenda_daily_digest_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  agenda_daily_digest_email BOOLEAN NOT NULL DEFAULT TRUE,
+  agenda_daily_digest_whatsapp BOOLEAN NOT NULL DEFAULT TRUE,
   agenda_reminder_custom_note TEXT,
   agenda_last_digest_date TEXT,
   lgpd_aceito_em TIMESTAMPTZ,
@@ -319,6 +321,13 @@ CREATE TABLE IF NOT EXISTS platform_settings (
   id TEXT PRIMARY KEY,
   notify_whatsapp_number TEXT,
   notify_sender_name TEXT NOT NULL DEFAULT 'Selo NFS Notificações',
+  whatsapp_provider TEXT NOT NULL DEFAULT 'link',
+  whatsapp_api_url TEXT,
+  whatsapp_instance TEXT,
+  whatsapp_token_enc TEXT,
+  whatsapp_client_token_enc TEXT,
+  whatsapp_connected BOOLEAN NOT NULL DEFAULT FALSE,
+  whatsapp_connected_at TIMESTAMPTZ,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -363,6 +372,9 @@ CREATE TABLE IF NOT EXISTS service_orders (
   aliquota_inss DOUBLE PRECISION NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'aberta',
   prioridade TEXT NOT NULL DEFAULT 'normal',
+  local_atendimento TEXT,
+  local_latitude DOUBLE PRECISION,
+  local_longitude DOUBLE PRECISION,
   data_prevista TIMESTAMPTZ,
   concluida_em TIMESTAMPTZ,
   invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
@@ -385,6 +397,8 @@ CREATE TABLE IF NOT EXISTS appointments (
   codigo_nbs TEXT,
   valor_estimado DOUBLE PRECISION NOT NULL DEFAULT 0,
   local_atendimento TEXT,
+  local_latitude DOUBLE PRECISION,
+  local_longitude DOUBLE PRECISION,
   inicio_em TIMESTAMPTZ NOT NULL,
   fim_em TIMESTAMPTZ NOT NULL,
   status TEXT NOT NULL DEFAULT 'agendado',
@@ -407,6 +421,20 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_reminder_send_whatsapp BOO
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_daily_digest_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_reminder_custom_note TEXT;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_last_digest_date TEXT;
+ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS local_atendimento TEXT;
+ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS local_latitude DOUBLE PRECISION;
+ALTER TABLE service_orders ADD COLUMN IF NOT EXISTS local_longitude DOUBLE PRECISION;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS local_latitude DOUBLE PRECISION;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS local_longitude DOUBLE PRECISION;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_daily_digest_email BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS agenda_daily_digest_whatsapp BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS whatsapp_provider TEXT NOT NULL DEFAULT 'link';
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS whatsapp_api_url TEXT;
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS whatsapp_instance TEXT;
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS whatsapp_token_enc TEXT;
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS whatsapp_client_token_enc TEXT;
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS whatsapp_connected BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS whatsapp_connected_at TIMESTAMPTZ;
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_super_admin BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMPTZ;

@@ -13,8 +13,13 @@ import {
   Play,
   ExternalLink,
   Pencil,
+  UserPlus,
+  MapPin,
 } from 'lucide-react';
 import { NativeDialog } from './NativeDialog';
+import { QuickCustomerModal, type QuickCustomerCreated } from './QuickCustomerModal';
+import { LocationPicker } from './LocationPicker';
+import { FreeMapViewer, buildCustomerAddressString } from './FreeMapViewer';
 import { formatBRL, formatDocument, formatDateTimeBR } from '@/lib/validators';
 
 interface CustomerOpt {
@@ -22,6 +27,11 @@ interface CustomerOpt {
   nome: string;
   documento: string;
   telefoneWhatsapp: string | null;
+  logradouro?: string | null;
+  numero?: string | null;
+  bairro?: string | null;
+  cidade?: string | null;
+  uf?: string | null;
 }
 
 interface ServiceOpt {
@@ -69,11 +79,23 @@ interface ServiceOrderRow {
   aliquotaInss: number;
   status: string;
   prioridade: string;
+  localAtendimento?: string | null;
+  localLatitude?: number | null;
+  localLongitude?: number | null;
   dataPrevista: string | null;
   concluidaEm: string | null;
   invoiceId: string | null;
   createdAt: string;
-  customer: { id: string; nome: string; documento: string } | null;
+  customer: {
+    id: string;
+    nome: string;
+    documento: string;
+    logradouro?: string | null;
+    numero?: string | null;
+    bairro?: string | null;
+    cidade?: string | null;
+    uf?: string | null;
+  } | null;
   staff: { id: string; nome: string; corAgenda: string } | null;
   invoice: { id: string; numero: number; publicToken: string } | null;
 }
@@ -106,6 +128,9 @@ export function ServiceOrdersClient({
   defaultAliquotaIss: number;
 }) {
   const [orders, setOrders] = useState<ServiceOrderRow[]>([]);
+  const [customerList, setCustomerList] = useState<CustomerOpt[]>(customers);
+  const [quickCustOpen, setQuickCustOpen] = useState(false);
+  const [openMapOsId, setOpenMapOsId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('todas');
   const [search, setSearch] = useState('');
@@ -118,7 +143,7 @@ export function ServiceOrdersClient({
   const emptyForm = () => {
     const firstSvc = services[0];
     return {
-      customerId: customers[0]?.id ?? '',
+      customerId: customerList[0]?.id ?? '',
       staffMemberId: staff[0]?.id ?? '',
       servicePresetId: firstSvc?.id ?? '',
       titulo: '',
@@ -140,6 +165,8 @@ export function ServiceOrdersClient({
       agendarInicioEm: '',
       agendarFimEm: '',
       localAtendimento: '',
+      localLatitude: null as number | null,
+      localLongitude: null as number | null,
     };
   };
 
@@ -196,7 +223,9 @@ export function ServiceOrdersClient({
       prioridade: o.prioridade,
       agendarInicioEm: '',
       agendarFimEm: '',
-      localAtendimento: '',
+      localAtendimento: o.localAtendimento ?? '',
+      localLatitude: o.localLatitude ?? null,
+      localLongitude: o.localLongitude ?? null,
     });
     setModalOpen(true);
   }
@@ -250,13 +279,15 @@ export function ServiceOrdersClient({
         aliquotaInss: Number(form.aliquotaInss.replace(',', '.')) || 0,
         status: form.status,
         prioridade: form.prioridade,
+        localAtendimento: form.localAtendimento || null,
+        localLatitude: form.localLatitude,
+        localLongitude: form.localLongitude,
       };
       if (!editing && form.agendarInicioEm) {
         payload.agendarInicioEm = new Date(form.agendarInicioEm).toISOString();
         if (form.agendarFimEm) {
           payload.agendarFimEm = new Date(form.agendarFimEm).toISOString();
         }
-        payload.localAtendimento = form.localAtendimento || null;
       }
 
       const res = await fetch(
@@ -470,6 +501,38 @@ export function ServiceOrdersClient({
                   {o.discriminacao}
                 </p>
 
+                {(() => {
+                  const displayAddr =
+                    o.localAtendimento || buildCustomerAddressString(o.customer);
+                  if (!displayAddr && typeof o.localLatitude !== 'number') return null;
+                  const mapExpanded = openMapOsId === o.id;
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525866]">
+                        <span className="inline-flex items-center gap-1 min-w-0">
+                          <MapPin className="w-3.5 h-3.5 text-[#0f6e56] shrink-0" aria-hidden="true" />
+                          <span className="truncate">{displayAddr || 'Localização GPS salva'}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setOpenMapOsId(mapExpanded ? null : o.id)}
+                          className="text-xs font-semibold text-[#0f6e56] hover:underline cursor-pointer shrink-0"
+                        >
+                          {mapExpanded ? 'Ocultar mapa' : 'Ver mapa'}
+                        </button>
+                      </div>
+                      {mapExpanded && (
+                        <FreeMapViewer
+                          address={displayAddr}
+                          latitude={o.localLatitude}
+                          longitude={o.localLongitude}
+                          height={200}
+                        />
+                      )}
+                    </div>
+                  );
+                })()}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] text-[#6e7582]">
                     Criada em {formatDateTimeBR(o.createdAt)}
@@ -548,7 +611,17 @@ export function ServiceOrdersClient({
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="os-cust" className="field-label">Cliente *</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="os-cust" className="field-label mb-0">Cliente *</label>
+                <button
+                  type="button"
+                  onClick={() => setQuickCustOpen(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f6e56] hover:underline cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Novo cliente
+                </button>
+              </div>
               <select
                 id="os-cust"
                 required
@@ -557,7 +630,7 @@ export function ServiceOrdersClient({
                 className="input-field"
               >
                 <option value="">Selecione...</option>
-                {customers.map((c) => (
+                {customerList.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nome} ({formatDocument(c.documento)})
                   </option>
@@ -701,6 +774,25 @@ export function ServiceOrdersClient({
             </div>
           </div>
 
+          <div className="p-3.5 rounded-lg bg-[#faf9f5] border border-[#e4e1d8]">
+            <LocationPicker
+              value={form.localAtendimento}
+              latitude={form.localLatitude}
+              longitude={form.localLongitude}
+              customerAddress={buildCustomerAddressString(
+                customerList.find((c) => c.id === form.customerId)
+              )}
+              onChange={(loc) =>
+                setForm((f) => ({
+                  ...f,
+                  localAtendimento: loc.address,
+                  localLatitude: loc.latitude,
+                  localLongitude: loc.longitude,
+                }))
+              }
+            />
+          </div>
+
           {!editing && (
             <div className="p-3.5 rounded-lg bg-[#f4f8f6] border border-[#cde0d8] space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-[#0f6e56] flex items-center gap-1.5">
@@ -729,12 +821,6 @@ export function ServiceOrdersClient({
                   />
                 </div>
               </div>
-              <input
-                value={form.localAtendimento}
-                onChange={(e) => setForm((f) => ({ ...f, localAtendimento: e.target.value }))}
-                placeholder="Local do atendimento (se diferente da empresa)"
-                className="input-field text-xs"
-              />
             </div>
           )}
 
@@ -748,6 +834,16 @@ export function ServiceOrdersClient({
           </div>
         </form>
       </NativeDialog>
+
+      <QuickCustomerModal
+        open={quickCustOpen}
+        onClose={() => setQuickCustOpen(false)}
+        onCreated={(c: QuickCustomerCreated) => {
+          setCustomerList((prev) => [c, ...prev]);
+          setForm((f) => ({ ...f, customerId: c.id }));
+          setFeedback(`Cliente "${c.nome}" cadastrado e selecionado!`);
+        }}
+      />
     </div>
   );
 }

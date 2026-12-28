@@ -12,6 +12,7 @@ import {
   formatBrDate,
 } from '@/lib/notifications/agenda-messages';
 import { buildWhatsappShareUrl } from '@/lib/notifications/whatsapp';
+import { sendPlatformWhatsappMessage } from '@/lib/notifications/whatsapp-gateway';
 
 export async function POST(
   req: Request,
@@ -25,6 +26,7 @@ export async function POST(
   const { id } = await context.params;
   const body = (await req.json().catch(() => ({}))) as {
     sendEmail?: boolean;
+    sendWhatsappAuto?: boolean;
     markWhatsappSent?: boolean;
   };
 
@@ -91,20 +93,43 @@ export async function POST(
     }
   }
 
-  if (body.markWhatsappSent) {
+  const whatsappMessage = buildAppointmentReminderWhatsapp(payload);
+  let whatsappUrl = buildWhatsappShareUrl(cust?.telefoneWhatsapp, whatsappMessage);
+  let whatsappAutoSent = false;
+  let whatsappError: string | null = null;
+
+  if (body.sendWhatsappAuto) {
+    if (!cust?.telefoneWhatsapp) {
+      whatsappError = 'Cliente sem telefone/WhatsApp cadastrado.';
+    } else {
+      const waRes = await sendPlatformWhatsappMessage({
+        phone: cust.telefoneWhatsapp,
+        message: whatsappMessage,
+      });
+      whatsappUrl = waRes.shareUrl;
+      if (waRes.dispatched) {
+        whatsappAutoSent = true;
+        await db
+          .update(appointments)
+          .set({ reminderWhatsappSentAt: now, updatedAt: now })
+          .where(eq(appointments.id, apt.id));
+      } else {
+        whatsappError = waRes.error || 'WhatsApp automático ainda não conectado no Admin.';
+      }
+    }
+  } else if (body.markWhatsappSent) {
     await db
       .update(appointments)
       .set({ reminderWhatsappSentAt: now, updatedAt: now })
       .where(eq(appointments.id, apt.id));
   }
 
-  const whatsappMessage = buildAppointmentReminderWhatsapp(payload);
-  const whatsappUrl = buildWhatsappShareUrl(cust?.telefoneWhatsapp, whatsappMessage);
-
   return NextResponse.json({
     ok: true,
     emailSent,
     emailError,
+    whatsappAutoSent,
+    whatsappError,
     whatsappUrl,
     whatsappMessage,
     customerHasPhone: Boolean(cust?.telefoneWhatsapp),

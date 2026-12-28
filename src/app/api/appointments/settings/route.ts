@@ -30,6 +30,8 @@ export async function PATCH(req: Request) {
       agendaReminderSendEmail: d.agendaReminderSendEmail,
       agendaReminderSendWhatsapp: d.agendaReminderSendWhatsapp,
       agendaDailyDigestEnabled: d.agendaDailyDigestEnabled,
+      agendaDailyDigestEmail: d.agendaDailyDigestEmail,
+      agendaDailyDigestWhatsapp: d.agendaDailyDigestWhatsapp,
       agendaReminderCustomNote: d.agendaReminderCustomNote || null,
       updatedAt: new Date(),
     })

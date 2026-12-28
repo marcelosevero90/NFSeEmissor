@@ -27,8 +27,15 @@ import {
   buildCompanyAddressLine,
   buildAppointmentReminderEmailHtml,
   buildAppointmentReminderEmailText,
+  buildAppointmentReminderWhatsapp,
   buildDailyDigestEmailHtml,
+  buildDailyDigestWhatsapp,
 } from '@/lib/notifications/agenda-messages';
+import {
+  getPlatformWaConfig,
+  isPlatformWaConfigured,
+  sendPlatformWhatsappMessage,
+} from '@/lib/notifications/whatsapp-gateway';
 import { currentCompetencia, formatBRL, formatCnpj, formatDateBR } from '@/lib/validators';
 
 export const dynamic = 'force-dynamic';
@@ -65,18 +72,21 @@ async function runDailyJobs(req: Request) {
     accountantZipsSent: 0,
     recurringRemindersSent: 0,
     agendaRemindersSent: 0,
+    agendaWhatsappRemindersSent: 0,
     agendaDigestsSent: 0,
+    agendaWhatsappDigestsSent: 0,
     errors: [] as string[],
   };
 
   const todayKey = getBrDateKey(now);
   const { start: todayStart, end: todayEnd } = getBrDayRangeUtc(todayKey);
 
-  const [activeCompanies, psetRows] = await Promise.all([
+  const [activeCompanies, waCfg] = await Promise.all([
     db.select().from(companies).where(isNull(companies.blockedAt)),
-    db.select().from(platformSettings).where(eq(platformSettings.id, 'default')).limit(1),
+    getPlatformWaConfig(),
   ]);
-  const senderName = psetRows[0]?.notifySenderName || 'Selo NFS';
+  const senderName = waCfg.notifySenderName || 'Selo NFS';
+  const waAutoEnabled = isPlatformWaConfigured(waCfg);
 
   for (const company of activeCompanies) {
     // 1. Alerta de vencimento do Certificado Digital A1 (30, 15, 7 e 0 dias)
@@ -201,8 +211,11 @@ async function runDailyJobs(req: Request) {
       }
     }
 
-    // 4. Lembretes de agenda "X dias antes" por e-mail (para clientes com e-mail cadastrado)
-    if (company.agendaReminderEnabled && company.agendaReminderSendEmail) {
+    // 4. Lembretes de agenda "X dias antes" (E-mail e/ou WhatsApp automático)
+    if (
+      company.agendaReminderEnabled &&
+      (company.agendaReminderSendEmail || (company.agendaReminderSendWhatsapp && waAutoEnabled))
+    ) {
       try {
         const targetKey = addDaysBrDateKey(company.agendaReminderDaysBefore, now);
         const { end: windowEnd } = getBrDayRangeUtc(targetKey);
@@ -214,7 +227,6 @@ async function runDailyJobs(req: Request) {
               eq(appointments.companyId, company.id),
               gte(appointments.inicioEm, todayStart),
               lte(appointments.inicioEm, windowEnd),
-              isNull(appointments.reminderEmailSentAt),
               ne(appointments.status, 'cancelado'),
               ne(appointments.status, 'concluido')
             )
@@ -238,7 +250,7 @@ async function runDailyJobs(req: Request) {
 
           for (const apt of pendingApts) {
             const cust = custMap.get(apt.customerId);
-            if (!cust?.email) continue;
+            if (!cust) continue;
             const staff = apt.staffMemberId ? staffMap.get(apt.staffMemberId) : null;
             const payload = {
               empresaNome: companyName,
@@ -254,19 +266,44 @@ async function runDailyJobs(req: Request) {
               notaPersonalizada: company.agendaReminderCustomNote,
               senderName,
             };
-            await sendEmail({
-              to: cust.email,
-              replyTo: company.email || undefined,
-              subject: `Lembrete: ${apt.titulo} em ${formatBrDate(apt.inicioEm)} — ${companyName}`,
-              html: buildAppointmentReminderEmailHtml(payload),
-              text: buildAppointmentReminderEmailText(payload),
-              devHint: `Lembrete agenda cron ${apt.id}`,
-            });
-            await db
-              .update(appointments)
-              .set({ reminderEmailSentAt: now, updatedAt: now })
-              .where(eq(appointments.id, apt.id));
-            summary.agendaRemindersSent += 1;
+
+            const updates: Partial<typeof appointments.$inferInsert> = {};
+
+            if (company.agendaReminderSendEmail && cust.email && !apt.reminderEmailSentAt) {
+              await sendEmail({
+                to: cust.email,
+                replyTo: company.email || undefined,
+                subject: `Lembrete: ${apt.titulo} em ${formatBrDate(apt.inicioEm)} — ${companyName}`,
+                html: buildAppointmentReminderEmailHtml(payload),
+                text: buildAppointmentReminderEmailText(payload),
+                devHint: `Lembrete agenda cron ${apt.id}`,
+              });
+              updates.reminderEmailSentAt = now;
+              summary.agendaRemindersSent += 1;
+            }
+
+            if (
+              company.agendaReminderSendWhatsapp &&
+              waAutoEnabled &&
+              cust.telefoneWhatsapp &&
+              !apt.reminderWhatsappSentAt
+            ) {
+              const waRes = await sendPlatformWhatsappMessage({
+                phone: cust.telefoneWhatsapp,
+                message: buildAppointmentReminderWhatsapp(payload),
+              });
+              if (waRes.dispatched) {
+                updates.reminderWhatsappSentAt = now;
+                summary.agendaWhatsappRemindersSent += 1;
+              }
+            }
+
+            if (Object.keys(updates).length > 0) {
+              await db
+                .update(appointments)
+                .set({ ...updates, updatedAt: now })
+                .where(eq(appointments.id, apt.id));
+            }
           }
         }
       } catch (err) {
@@ -315,6 +352,7 @@ async function runDailyJobs(req: Request) {
           const staffMap = new Map(staffRows.map((s) => [s.id, s]));
           const companyName = company.nomeFantasia || company.razaoSocial;
           const ownerEmail = company.email || ownerRows[0]?.email || '';
+          const ownerPhone = company.whatsappPadrao || company.telefone || '';
           const ownerName = ownerRows[0]?.name || companyName;
 
           const items = todayApts.map((a) => ({
@@ -330,7 +368,7 @@ async function runDailyJobs(req: Request) {
             status: a.status,
           }));
 
-          if (ownerEmail) {
+          if (company.agendaDailyDigestEmail && ownerEmail) {
             await sendEmail({
               to: ownerEmail,
               subject: `Agenda de hoje (${formatBrDateKeyLabel(todayKey)}) — ${companyName}`,
@@ -347,24 +385,63 @@ async function runDailyJobs(req: Request) {
             summary.agendaDigestsSent += 1;
           }
 
+          if (company.agendaDailyDigestWhatsapp && waAutoEnabled && ownerPhone) {
+            const waRes = await sendPlatformWhatsappMessage({
+              phone: ownerPhone,
+              message: buildDailyDigestWhatsapp({
+                empresaNome: companyName,
+                destinatarioNome: ownerName,
+                dateKey: todayKey,
+                isOwnerSummary: true,
+                items,
+              }),
+            });
+            if (waRes.dispatched) summary.agendaWhatsappDigestsSent += 1;
+          }
+
           for (const s of staffRows) {
-            if (!s.email || s.email.toLowerCase() === ownerEmail.toLowerCase()) continue;
             const mine = items.filter((it) => it.staffMemberId === s.id);
             if (mine.length === 0) continue;
-            await sendEmail({
-              to: s.email,
-              subject: `Sua agenda de hoje (${formatBrDateKeyLabel(todayKey)}) — ${companyName}`,
-              html: buildDailyDigestEmailHtml({
-                empresaNome: companyName,
-                destinatarioNome: s.nome,
-                dateKey: todayKey,
-                isOwnerSummary: false,
-                items: mine,
-                portalUrl: `${baseUrl}/equipe`,
-              }),
-              devHint: `Digest staff ${s.id}`,
-            });
-            summary.agendaDigestsSent += 1;
+
+            if (
+              company.agendaDailyDigestEmail &&
+              s.email &&
+              s.email.toLowerCase() !== ownerEmail.toLowerCase()
+            ) {
+              await sendEmail({
+                to: s.email,
+                subject: `Sua agenda de hoje (${formatBrDateKeyLabel(todayKey)}) — ${companyName}`,
+                html: buildDailyDigestEmailHtml({
+                  empresaNome: companyName,
+                  destinatarioNome: s.nome,
+                  dateKey: todayKey,
+                  isOwnerSummary: false,
+                  items: mine,
+                  portalUrl: `${baseUrl}/equipe`,
+                }),
+                devHint: `Digest staff ${s.id}`,
+              });
+              summary.agendaDigestsSent += 1;
+            }
+
+            if (
+              company.agendaDailyDigestWhatsapp &&
+              waAutoEnabled &&
+              s.telefoneWhatsapp &&
+              s.telefoneWhatsapp.replace(/\D/g, '') !== ownerPhone.replace(/\D/g, '')
+            ) {
+              const waRes = await sendPlatformWhatsappMessage({
+                phone: s.telefoneWhatsapp,
+                message: buildDailyDigestWhatsapp({
+                  empresaNome: companyName,
+                  destinatarioNome: s.nome,
+                  dateKey: todayKey,
+                  isOwnerSummary: false,
+                  items: mine,
+                }),
+              });
+              if (waRes.dispatched) summary.agendaWhatsappDigestsSent += 1;
+            }
           }
         }
 

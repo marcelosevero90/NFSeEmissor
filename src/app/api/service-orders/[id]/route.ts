@@ -27,6 +27,9 @@ const patchSchema = z.object({
     .enum(['aberta', 'agendada', 'em_andamento', 'concluida', 'faturada', 'cancelada'])
     .optional(),
   prioridade: z.enum(['baixa', 'normal', 'alta', 'urgente']).optional(),
+  localAtendimento: z.string().trim().max(240).optional().nullable(),
+  localLatitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+  localLongitude: z.coerce.number().min(-180).max(180).optional().nullable(),
   dataPrevista: z.string().optional().nullable(),
 });
 
@@ -96,6 +99,9 @@ export async function PATCH(
   if (d.aliquotaCsll !== undefined) patch.aliquotaCsll = d.aliquotaCsll;
   if (d.aliquotaInss !== undefined) patch.aliquotaInss = d.aliquotaInss;
   if (d.prioridade !== undefined) patch.prioridade = d.prioridade;
+  if (d.localAtendimento !== undefined) patch.localAtendimento = d.localAtendimento || null;
+  if (d.localLatitude !== undefined) patch.localLatitude = d.localLatitude ?? null;
+  if (d.localLongitude !== undefined) patch.localLongitude = d.localLongitude ?? null;
   if (d.dataPrevista !== undefined)
     patch.dataPrevista = d.dataPrevista ? new Date(d.dataPrevista) : null;
   if (d.status !== undefined) {

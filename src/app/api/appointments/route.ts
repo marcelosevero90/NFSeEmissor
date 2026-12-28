@@ -44,6 +44,9 @@ export async function GET(req: Request) {
         telefoneWhatsapp: customers.telefoneWhatsapp,
         cidade: customers.cidade,
         uf: customers.uf,
+        logradouro: customers.logradouro,
+        numero: customers.numero,
+        bairro: customers.bairro,
       })
       .from(customers)
       .where(eq(customers.companyId, ctx.activeCompany.id)),
@@ -152,10 +155,13 @@ export async function GET(req: Request) {
       agendaReminderSendEmail: ctx.activeCompany.agendaReminderSendEmail,
       agendaReminderSendWhatsapp: ctx.activeCompany.agendaReminderSendWhatsapp,
       agendaDailyDigestEnabled: ctx.activeCompany.agendaDailyDigestEnabled,
+      agendaDailyDigestEmail: ctx.activeCompany.agendaDailyDigestEmail,
+      agendaDailyDigestWhatsapp: ctx.activeCompany.agendaDailyDigestWhatsapp,
       agendaReminderCustomNote: ctx.activeCompany.agendaReminderCustomNote ?? '',
       agendaLastDigestDate: ctx.activeCompany.agendaLastDigestDate,
     },
     platformWhatsappNumber: pset?.notifyWhatsappNumber ?? null,
+    platformWhatsappConnected: Boolean(pset?.whatsappConnected && pset?.whatsappProvider !== 'link'),
   });
 }
 
@@ -213,6 +219,9 @@ export async function POST(req: Request) {
       aliquotaIss: ctx.activeCompany.aliquotaIssPadrao,
       status: 'agendada',
       prioridade: 'normal',
+      localAtendimento: d.localAtendimento || null,
+      localLatitude: d.localLatitude ?? null,
+      localLongitude: d.localLongitude ?? null,
       dataPrevista: startDate,
     });
   }
@@ -231,6 +240,8 @@ export async function POST(req: Request) {
     codigoNbs: d.codigoNbs || null,
     valorEstimado: d.valorEstimado,
     localAtendimento: d.localAtendimento || null,
+    localLatitude: d.localLatitude ?? null,
+    localLongitude: d.localLongitude ?? null,
     inicioEm: startDate,
     fimEm: endDate,
     status: d.status,

@@ -16,6 +16,8 @@ const patchSchema = z.object({
   codigoNbs: z.string().trim().optional().nullable(),
   valorEstimado: z.coerce.number().min(0).optional(),
   localAtendimento: z.string().trim().max(240).optional().nullable(),
+  localLatitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+  localLongitude: z.coerce.number().min(-180).max(180).optional().nullable(),
   inicioEm: z.string().optional(),
   fimEm: z.string().optional(),
   status: z
@@ -67,6 +69,8 @@ export async function PATCH(
   if (d.codigoNbs !== undefined) patch.codigoNbs = d.codigoNbs || null;
   if (d.valorEstimado !== undefined) patch.valorEstimado = d.valorEstimado;
   if (d.localAtendimento !== undefined) patch.localAtendimento = d.localAtendimento || null;
+  if (d.localLatitude !== undefined) patch.localLatitude = d.localLatitude ?? null;
+  if (d.localLongitude !== undefined) patch.localLongitude = d.localLongitude ?? null;
   if (d.observacoes !== undefined) patch.observacoes = d.observacoes || null;
   if (d.status !== undefined) patch.status = d.status;
 

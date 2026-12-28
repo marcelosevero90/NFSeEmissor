@@ -52,11 +52,29 @@ export async function GET() {
     db.select().from(staffMembers),
   ]);
 
-  const pset = psetRows[0] ?? {
-    id: 'default',
-    notifyWhatsappNumber: null,
-    notifySenderName: 'Selo NFS Notificações',
-  };
+  const pset = psetRows[0]
+    ? {
+        id: psetRows[0].id,
+        notifyWhatsappNumber: psetRows[0].notifyWhatsappNumber,
+        notifySenderName: psetRows[0].notifySenderName,
+        whatsappProvider: psetRows[0].whatsappProvider,
+        whatsappApiUrl: psetRows[0].whatsappApiUrl ?? '',
+        whatsappInstance: psetRows[0].whatsappInstance ?? '',
+        hasWhatsappToken: Boolean(psetRows[0].whatsappTokenEnc),
+        hasWhatsappClientToken: Boolean(psetRows[0].whatsappClientTokenEnc),
+        whatsappConnected: Boolean(psetRows[0].whatsappConnected),
+      }
+    : {
+        id: 'default',
+        notifyWhatsappNumber: null,
+        notifySenderName: 'Selo NFS Notificações',
+        whatsappProvider: 'link',
+        whatsappApiUrl: '',
+        whatsappInstance: '',
+        hasWhatsappToken: false,
+        hasWhatsappClientToken: false,
+        whatsappConnected: false,
+      };
   const companyMap = new Map(activeCompanies.map((c) => [c.id, c]));
   const custMap = new Map(custRows.map((c) => [c.id, c]));
   const staffMap = new Map(staffRows.map((s) => [s.id, s]));

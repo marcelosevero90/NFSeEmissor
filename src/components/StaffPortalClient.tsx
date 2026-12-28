@@ -11,8 +11,10 @@ import {
   CheckCircle2,
   Play,
   RefreshCw,
+  Navigation,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { FreeMapViewer, buildCustomerAddressString, buildNavigationUrls } from './FreeMapViewer';
 import { formatPhone } from '@/lib/validators';
 
 interface StaffAppointment {
@@ -20,6 +22,8 @@ interface StaffAppointment {
   titulo: string;
   descricaoServico: string;
   localAtendimento: string | null;
+  localLatitude?: number | null;
+  localLongitude?: number | null;
   inicioEm: string;
   fimEm: string;
   status: string;
@@ -105,6 +109,7 @@ export function StaffPortalClient({
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(addDays(today, 6));
   const [items, setItems] = useState<StaffAppointment[]>([]);
+  const [openMapId, setOpenMapId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
 
@@ -270,16 +275,14 @@ export function StaffPortalClient({
                   {list.map((a) => {
                     const st = STATUS_META[a.status] ?? STATUS_META.agendado;
                     const addr =
-                      a.localAtendimento ||
-                      [
-                        a.customer?.logradouro
-                          ? `${a.customer.logradouro}${a.customer.numero ? `, ${a.customer.numero}` : ''}`
-                          : '',
-                        a.customer?.bairro,
-                        a.customer?.cidade,
-                      ]
-                        .filter(Boolean)
-                        .join(' • ');
+                      a.localAtendimento || buildCustomerAddressString(a.customer);
+                    const hasLocation =
+                      Boolean(addr) ||
+                      (typeof a.localLatitude === 'number' && typeof a.localLongitude === 'number');
+                    const mapExpanded = openMapId === a.id;
+                    const navUrls = hasLocation
+                      ? buildNavigationUrls(addr, a.localLatitude, a.localLongitude)
+                      : null;
 
                     return (
                       <article
@@ -317,11 +320,44 @@ export function StaffPortalClient({
                               {formatPhone(a.customer.telefoneWhatsapp)}
                             </p>
                           )}
-                          {addr && (
-                            <p className="inline-flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
-                              {addr}
-                            </p>
+                          {hasLocation && (
+                            <div className="space-y-2 pt-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="inline-flex items-center gap-1 min-w-0">
+                                  <MapPin className="w-3.5 h-3.5 text-[#0f6e56] shrink-0" aria-hidden="true" />
+                                  <span className="truncate">{addr || 'Localização GPS marcada'}</span>
+                                </p>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => setOpenMapId(mapExpanded ? null : a.id)}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f6e56] hover:underline cursor-pointer"
+                                  >
+                                    <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                                    {mapExpanded ? 'Ocultar mapa' : 'Ver mapa'}
+                                  </button>
+                                  {navUrls && (
+                                    <a
+                                      href={navUrls.googleRoute}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3] text-[11px] font-semibold"
+                                    >
+                                      <Navigation className="w-3 h-3" aria-hidden="true" />
+                                      Rota
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                              {mapExpanded && (
+                                <FreeMapViewer
+                                  address={addr}
+                                  latitude={a.localLatitude}
+                                  longitude={a.localLongitude}
+                                  height={210}
+                                />
+                              )}
+                            </div>
                           )}
                         </div>
 

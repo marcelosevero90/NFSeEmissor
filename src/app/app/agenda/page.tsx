@@ -25,6 +25,11 @@ export default async function AgendaPage() {
         documento: customers.documento,
         email: customers.email,
         telefoneWhatsapp: customers.telefoneWhatsapp,
+        logradouro: customers.logradouro,
+        numero: customers.numero,
+        bairro: customers.bairro,
+        cidade: customers.cidade,
+        uf: customers.uf,
       })
       .from(customers)
       .where(eq(customers.companyId, ctx.activeCompany.id))
@@ -51,6 +56,9 @@ export default async function AgendaPage() {
         codigoLc116: serviceOrders.codigoLc116,
         codigoNbs: serviceOrders.codigoNbs,
         valorServicos: serviceOrders.valorServicos,
+        localAtendimento: serviceOrders.localAtendimento,
+        localLatitude: serviceOrders.localLatitude,
+        localLongitude: serviceOrders.localLongitude,
         status: serviceOrders.status,
       })
       .from(serviceOrders)
