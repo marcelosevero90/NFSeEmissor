@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, ArrowLeft, CreditCard, Info, Sparkles, Copy, CheckCircle2, Clock, ShieldAlert, QrCode, Loader2, RefreshCw, FileText, CalendarDays } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { FmsBrandBadge } from '@/components/FmsBrandBadge';
 import { NativeDialog } from '@/components/NativeDialog';
 import {
   CityCompatibilityBadge,
@@ -800,6 +801,13 @@ export default function PlanosPage() {
           )
         )}
       </NativeDialog>
+
+      <footer className="max-w-6xl mx-auto px-4 sm:px-6 py-8 mt-4 border-t border-[#e4e1d8] flex flex-wrap items-center justify-between gap-3 text-xs text-[#6e7582]">
+        <FmsBrandBadge variant="compact" />
+        <Link href="/privacidade" className="hover:text-[#14181f] underline">
+          Política de Privacidade e LGPD
+        </Link>
+      </footer>
     </div>
   );
 }

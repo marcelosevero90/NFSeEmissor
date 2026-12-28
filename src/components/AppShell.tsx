@@ -29,6 +29,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { FmsBrandBadge } from './FmsBrandBadge';
 import { NativeDialog } from './NativeDialog';
 import { PwaInstallButton } from './PwaInstallButton';
 import { notifyNavigationStart, notifyNavigationEnd } from './NavigationProgress';
@@ -444,9 +445,12 @@ export function AppShell({
                 <ShieldCheck className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
                 Dados protegidos (LGPD) • XMLs mantidos por 5 anos
               </span>
-              <Link href="/privacidade" className="hover:text-[#14181f] underline">
-                Política de Privacidade e LGPD
-              </Link>
+              <div className="flex flex-wrap items-center gap-4">
+                <FmsBrandBadge variant="compact" />
+                <Link href="/privacidade" className="hover:text-[#14181f] underline">
+                  Política de Privacidade e LGPD
+                </Link>
+              </div>
             </div>
           </footer>
         </main>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { FmsBrandBadge } from '@/components/FmsBrandBadge';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -125,6 +126,9 @@ export default function LoginPage() {
               Sou funcionário — acessar minha agenda
             </Link>
           </p>
+        </div>
+        <div className="mt-5 flex justify-center">
+          <FmsBrandBadge variant="compact" />
         </div>
       </div>
     </div>

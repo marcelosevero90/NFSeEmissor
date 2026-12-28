@@ -27,6 +27,7 @@ import { SEED_PLANS } from '@/db/seed';
 import { BrandLogo } from '@/components/BrandLogo';
 import { CityCompatibilityChecker } from '@/components/CityCompatibilityChecker';
 import { PricingPlansSection } from '@/components/PricingPlansSection';
+import { FmsBrandBadge, FMS_SITE_URL } from '@/components/FmsBrandBadge';
 import {
   SUPPORT_WHATSAPP_DISPLAY,
   SUPPORT_WHATSAPP_URL,
@@ -114,7 +115,15 @@ export default async function HomePage() {
                 </a>
               </div>
               <p className="text-xs text-[#6e7582]">
-                7 dias grátis sem cartão (inclui NFS-e + OS e Agenda para testar) • Cancele quando quiser • XMLs no Google Drive por 5 anos
+                7 dias grátis sem cartão (inclui NFS-e + OS e Agenda para testar) • Cancele quando quiser • XMLs no Google Drive por 5 anos • Desenvolvido pela{' '}
+                <a
+                  href={FMS_SITE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#525866] hover:text-[#0f6e56] underline underline-offset-2"
+                >
+                  FMS Sistemas
+                </a>
               </p>
             </div>
 
@@ -466,36 +475,44 @@ export default async function HomePage() {
       </main>
 
       <footer className="border-t border-[#e4e1d8] bg-[#f7f6f2] py-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-[#525866]">
-          <div className="space-y-1.5">
-            <BrandLogo />
-            <p className="text-xs text-[#6e7582] inline-flex items-center gap-1.5 ml-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
-              Conformidade LGPD (Lei 13.709/2018) e guarda fiscal segura.
-            </p>
-            <p className="text-xs text-[#6e7582] ml-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <a
-                href={SUPPORT_WHATSAPP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[#0f6e56] font-medium"
-              >
-                WhatsApp: {SUPPORT_WHATSAPP_DISPLAY}
-              </a>
-              <span aria-hidden="true">•</span>
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-[#0f6e56] font-medium">
-                {SUPPORT_EMAIL}
-              </a>
-              <span aria-hidden="true">•</span>
-              <span>{SUPPORT_HOURS_SHORT}</span>
-            </p>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-6 text-sm text-[#525866]">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <BrandLogo />
+              <p className="text-xs text-[#6e7582] inline-flex items-center gap-1.5 ml-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#0f6e56]" aria-hidden="true" />
+                Conformidade LGPD (Lei 13.709/2018) e guarda fiscal segura.
+              </p>
+              <p className="text-xs text-[#6e7582] ml-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <a
+                  href={SUPPORT_WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#0f6e56] font-medium"
+                >
+                  WhatsApp: {SUPPORT_WHATSAPP_DISPLAY}
+                </a>
+                <span aria-hidden="true">•</span>
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-[#0f6e56] font-medium">
+                  {SUPPORT_EMAIL}
+                </a>
+                <span aria-hidden="true">•</span>
+                <span>{SUPPORT_HOURS_SHORT}</span>
+              </p>
+            </div>
+            <FmsBrandBadge variant="footer" />
           </div>
-          <div className="flex flex-wrap gap-5 text-xs font-medium">
-            <Link href="/privacidade" className="hover:text-[#14181f]">Política de Privacidade e LGPD</Link>
-            <Link href="/equipe/entrar" className="hover:text-[#14181f]">Painel do Funcionário</Link>
-            <Link href="/planos" className="hover:text-[#14181f]">Planos</Link>
-            <Link href="/login" className="hover:text-[#14181f]">Entrar</Link>
-            <Link href="/cadastro" className="hover:text-[#14181f]">Criar conta</Link>
+          <div className="pt-4 border-t border-[#e4e1d8] flex flex-wrap items-center justify-between gap-4 text-xs font-medium">
+            <span className="text-[#6e7582] font-normal">
+              © {new Date().getFullYear()} Selo NFS • FMS Sistemas
+            </span>
+            <div className="flex flex-wrap gap-5">
+              <Link href="/privacidade" className="hover:text-[#14181f]">Política de Privacidade e LGPD</Link>
+              <Link href="/equipe/entrar" className="hover:text-[#14181f]">Painel do Funcionário</Link>
+              <Link href="/planos" className="hover:text-[#14181f]">Planos</Link>
+              <Link href="/login" className="hover:text-[#14181f]">Entrar</Link>
+              <Link href="/cadastro" className="hover:text-[#14181f]">Criar conta</Link>
+            </div>
           </div>
         </div>
       </footer>
