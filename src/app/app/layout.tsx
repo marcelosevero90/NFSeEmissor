@@ -1,4 +1,7 @@
 import { redirect } from 'next/navigation';
+import { eq } from 'drizzle-orm';
+import { getDb } from '@/db';
+import { platformSettings } from '@/db/schema';
 import { getAuthContext } from '@/lib/auth';
 import { AppShell } from '@/components/AppShell';
 
@@ -16,6 +19,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           (1000 * 60 * 60 * 24)
       )
     : null;
+
+  let aiHelpAvailable = false;
+  try {
+    const db = await getDb();
+    const [pset] = await db
+      .select({
+        aiHelpEnabled: platformSettings.aiHelpEnabled,
+        deepseekApiKeyEnc: platformSettings.deepseekApiKeyEnc,
+      })
+      .from(platformSettings)
+      .where(eq(platformSettings.id, 'default'))
+      .limit(1);
+    aiHelpAvailable = Boolean(pset?.aiHelpEnabled && pset?.deepseekApiKeyEnc);
+  } catch {
+    aiHelpAvailable = false;
+  }
 
   return (
     <AppShell
@@ -59,6 +78,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         isReadOnly: ctx.isReadOnly,
         hasOsAgenda: ctx.hasOsAgenda,
         usageThisMonth: ctx.usageThisMonth,
+        aiHelpAvailable,
       }}
     >
       {children}

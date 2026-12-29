@@ -25,6 +25,9 @@ import {
   QrCode,
   Loader2,
   Power,
+  Sparkles,
+  Trash2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { NativeDialog } from './NativeDialog';
@@ -144,6 +147,9 @@ interface OverviewData {
     hasWhatsappToken?: boolean;
     hasWhatsappClientToken?: boolean;
     whatsappConnected?: boolean;
+    aiHelpEnabled?: boolean;
+    hasDeepseekApiKey?: boolean;
+    deepseekModel?: 'deepseek-chat' | 'deepseek-reasoner';
   };
   companies: CompanyAdminRow[];
   users: UserAdminRow[];
@@ -181,7 +187,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }) {
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'clientes' | 'contadores' | 'notificacoes' | 'financeiro' | 'acessos'>('clientes');
+  const [tab, setTab] = useState<'clientes' | 'contadores' | 'notificacoes' | 'parametros' | 'financeiro' | 'acessos'>('clientes');
   const [search, setSearch] = useState('');
   const [companyFilter, setCompanyFilter] = useState<string>('todos');
   const [payFilter, setPayFilter] = useState<string>('todos');
@@ -204,6 +210,15 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
   const [waBusy, setWaBusy] = useState(false);
   const [savingNotify, setSavingNotify] = useState(false);
   const [runningCron, setRunningCron] = useState(false);
+
+  // Parâmetros do Assistente de Ajuda IA (DeepSeek)
+  const [aiHelpEnabled, setAiHelpEnabled] = useState(true);
+  const [deepseekApiKeyInput, setDeepseekApiKeyInput] = useState('');
+  const [hasDeepseekApiKey, setHasDeepseekApiKey] = useState(false);
+  const [deepseekModel, setDeepseekModel] = useState<'deepseek-chat' | 'deepseek-reasoner'>('deepseek-chat');
+  const [savingAi, setSavingAi] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+  const [aiTestResult, setAiTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [reminderQueue, setReminderQueue] = useState<
     Array<{
       id: string;
@@ -279,6 +294,9 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
         setHasWaToken(Boolean(json.platformSettings.hasWhatsappToken));
         setHasWaClientToken(Boolean(json.platformSettings.hasWhatsappClientToken));
         setWaConnected(Boolean(json.platformSettings.whatsappConnected));
+        setAiHelpEnabled(json.platformSettings.aiHelpEnabled ?? true);
+        setHasDeepseekApiKey(Boolean(json.platformSettings.hasDeepseekApiKey));
+        setDeepseekModel(json.platformSettings.deepseekModel ?? 'deepseek-chat');
       }
       setLinkAccModal((prev) =>
         prev ? (json.accountants as AccountantAdminRow[]).find((a) => a.id === prev.id) ?? null : null
@@ -305,6 +323,9 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
         setHasWaToken(Boolean(json.settings.hasWhatsappToken));
         setHasWaClientToken(Boolean(json.settings.hasWhatsappClientToken));
         setWaConnected(Boolean(json.settings.whatsappConnected));
+        setAiHelpEnabled(json.settings.aiHelpEnabled ?? true);
+        setHasDeepseekApiKey(Boolean(json.settings.hasDeepseekApiKey));
+        setDeepseekModel(json.settings.deepseekModel ?? 'deepseek-chat');
       }
     } catch {
       // ignora erro transitório
@@ -375,6 +396,94 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
       await loadReminders();
     } finally {
       setSavingNotify(false);
+    }
+  }
+
+  async function handleSaveAiSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingAi(true);
+    setError('');
+    setAiTestResult(null);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          aiHelpEnabled,
+          deepseekModel,
+          ...(deepseekApiKeyInput.trim() ? { deepseekApiKey: deepseekApiKeyInput.trim() } : {}),
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || 'Erro ao salvar parâmetros de IA.');
+        return;
+      }
+      setDeepseekApiKeyInput('');
+      if (d.settings) {
+        setAiHelpEnabled(d.settings.aiHelpEnabled ?? true);
+        setHasDeepseekApiKey(Boolean(d.settings.hasDeepseekApiKey));
+        setDeepseekModel(d.settings.deepseekModel ?? 'deepseek-chat');
+      }
+      setFeedback('Parâmetros do Assistente de Ajuda (DeepSeek) salvos!');
+    } finally {
+      setSavingAi(false);
+    }
+  }
+
+  async function handleClearDeepseekKey() {
+    if (!window.confirm('Remover a chave API da DeepSeek? O chat de ajuda ficará oculto para os clientes até salvar uma nova chave.')) return;
+    setSavingAi(true);
+    setError('');
+    setAiTestResult(null);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearDeepseekApiKey: true }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setError(d.error || 'Erro ao remover chave.');
+        return;
+      }
+      setHasDeepseekApiKey(false);
+      setDeepseekApiKeyInput('');
+      setFeedback('Chave DeepSeek removida com segurança.');
+    } finally {
+      setSavingAi(false);
+    }
+  }
+
+  async function handleTestDeepseek() {
+    setTestingAi(true);
+    setAiTestResult(null);
+    setError('');
+    try {
+      const res = await fetch('/api/admin/ai-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(deepseekApiKeyInput.trim() ? { apiKey: deepseekApiKeyInput.trim() } : {}),
+          model: deepseekModel,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d.ok) {
+        setAiTestResult({
+          ok: false,
+          text: d.error || 'Falha ao validar a chave DeepSeek.',
+        });
+        return;
+      }
+      setAiTestResult({
+        ok: true,
+        text: `Conexão OK (${d.model} • ${d.latencyMs}ms).`,
+      });
+    } catch {
+      setAiTestResult({ ok: false, text: 'Falha de rede ao testar conexão.' });
+    } finally {
+      setTestingAi(false);
     }
   }
 
@@ -788,6 +897,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                   { id: 'clientes', label: `Clientes (${data.companies.length})` },
                   { id: 'contadores', label: `Contadores (${data.accountants.length})` },
                   { id: 'notificacoes', label: `Notificações (${reminderQueue.filter((r) => !r.reminderWhatsappSentAt).length})` },
+                  { id: 'parametros', label: 'Parâmetros' },
                   { id: 'financeiro', label: `Financeiro (${data.payments.length})` },
                   { id: 'acessos', label: `Acessos (${data.users.length})` },
                 ].map((t) => (
@@ -796,7 +906,7 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                     type="button"
                     role="tab"
                     aria-selected={tab === t.id}
-                    onClick={() => setTab(t.id as 'clientes' | 'contadores' | 'notificacoes' | 'financeiro' | 'acessos')}
+                    onClick={() => setTab(t.id as 'clientes' | 'contadores' | 'notificacoes' | 'parametros' | 'financeiro' | 'acessos')}
                     className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                       tab === t.id
                         ? 'bg-[#ffffff] text-[#14181f] shadow-xs'
@@ -1352,6 +1462,142 @@ export function AdminClient({ currentAdminEmail }: { currentAdminEmail: string }
                     </table>
                   </div>
                 </div>
+              </section>
+            )}
+
+            {/* ABA: PARÂMETROS (ASSISTENTE DE AJUDA IA) */}
+            {tab === 'parametros' && (
+              <section className="space-y-4">
+                <form onSubmit={handleSaveAiSettings} className="card p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold flex items-center gap-2 text-[#14181f]">
+                        <SlidersHorizontal className="w-5 h-5 text-[#0f6e56]" aria-hidden="true" />
+                        Assistente de Ajuda IA (DeepSeek)
+                      </h2>
+                      <p className="text-xs text-[#525866] mt-0.5">
+                        Exibe um botão discreto de &ldquo;Ajuda&rdquo; no app do cliente. O bot responde somente dúvidas sobre os recursos e utilização do Selo NFS.
+                      </p>
+                    </div>
+                    <div className="shrink-0">
+                      {aiHelpEnabled && hasDeepseekApiKey ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#ecf6f2] text-[#0f6e56] border border-[#bdded3]">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          Ativo • Chave configurada
+                        </span>
+                      ) : !aiHelpEnabled ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#f1efe8] text-[#525866] border border-[#dcd7cb]">
+                          Desativado
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#fef6e7] text-[#9a5b00] border border-[#f3d9a8]">
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          Sem chave cadastrada
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#faf9f5] border border-[#e4e1d8] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={aiHelpEnabled}
+                      onChange={(e) => setAiHelpEnabled(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#0f6e56]"
+                    />
+                    <span className="text-sm text-[#14181f]">
+                      <strong className="block">Ativar chat de ajuda no app do cliente</strong>
+                      <span className="text-xs text-[#525866]">
+                        Quando desativado (ou sem chave salva), o ícone flutuante fica oculto automaticamente.
+                      </span>
+                    </span>
+                  </label>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="adm-deepseek-key" className="field-label">
+                        Chave API DeepSeek{' '}
+                        {hasDeepseekApiKey ? '• já salva (preencha só para trocar)' : '*'}
+                      </label>
+                      <input
+                        id="adm-deepseek-key"
+                        type="password"
+                        autoComplete="new-password"
+                        value={deepseekApiKeyInput}
+                        onChange={(e) => setDeepseekApiKeyInput(e.target.value)}
+                        placeholder={hasDeepseekApiKey ? '••••••••••••••••••••' : 'sk-...'}
+                        className="input-field text-xs font-mono"
+                      />
+                      <p className="text-[11px] text-[#6e7582] mt-1">
+                        A chave é criptografada com AES-256 antes de ser gravada no banco e nunca é exposta ao navegador do cliente.
+                      </p>
+                    </div>
+                    <div>
+                      <label htmlFor="adm-deepseek-model" className="field-label">Modelo DeepSeek</label>
+                      <select
+                        id="adm-deepseek-model"
+                        value={deepseekModel}
+                        onChange={(e) =>
+                          setDeepseekModel(e.target.value as 'deepseek-chat' | 'deepseek-reasoner')
+                        }
+                        className="input-field text-sm"
+                      >
+                        <option value="deepseek-chat">deepseek-chat — Rápido e econômico (Recomendado)</option>
+                        <option value="deepseek-reasoner">deepseek-reasoner — Raciocínio avançado</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {aiTestResult && (
+                    <div
+                      role="status"
+                      className={`p-3 rounded-lg text-xs font-medium border flex items-center gap-2 ${
+                        aiTestResult.ok
+                          ? 'bg-[#ecf6f2] border-[#bdded3] text-[#0f6e56]'
+                          : 'bg-[#fef3f2] border-[#f5ccc8] text-[#b42318]'
+                      }`}
+                    >
+                      {aiTestResult.ok ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{aiTestResult.text}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={testingAi || (!deepseekApiKeyInput.trim() && !hasDeepseekApiKey)}
+                        onClick={handleTestDeepseek}
+                        className="btn-secondary text-xs min-h-[40px] border-[#0f6e56] text-[#0f6e56]"
+                      >
+                        {testingAi ? (
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="w-4 h-4" aria-hidden="true" />
+                        )}
+                        Testar conexão DeepSeek
+                      </button>
+                      {hasDeepseekApiKey && (
+                        <button
+                          type="button"
+                          disabled={savingAi}
+                          onClick={handleClearDeepseekKey}
+                          className="btn-secondary text-xs min-h-[40px] text-[#b42318]"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          Remover chave
+                        </button>
+                      )}
+                    </div>
+                    <button type="submit" disabled={savingAi} className="btn-primary text-sm">
+                      {savingAi ? 'Salvando...' : 'Salvar parâmetros'}
+                    </button>
+                  </div>
+                </form>
               </section>
             )}
 

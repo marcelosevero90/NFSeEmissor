@@ -414,6 +414,9 @@ export const platformSettings = pgTable('platform_settings', {
   whatsappClientTokenEnc: text('whatsapp_client_token_enc'),
   whatsappConnected: boolean('whatsapp_connected').notNull().default(false),
   whatsappConnectedAt: timestamp('whatsapp_connected_at', { withTimezone: true }),
+  aiHelpEnabled: boolean('ai_help_enabled').notNull().default(true),
+  deepseekApiKeyEnc: text('deepseek_api_key_enc'),
+  deepseekModel: text('deepseek_model').notNull().default('deepseek-chat'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 

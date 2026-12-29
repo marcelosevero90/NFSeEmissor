@@ -288,6 +288,9 @@ export async function GET() {
           hasWhatsappToken: Boolean(platformSettingRows[0].whatsappTokenEnc),
           hasWhatsappClientToken: Boolean(platformSettingRows[0].whatsappClientTokenEnc),
           whatsappConnected: Boolean(platformSettingRows[0].whatsappConnected),
+          aiHelpEnabled: platformSettingRows[0].aiHelpEnabled ?? true,
+          hasDeepseekApiKey: Boolean(platformSettingRows[0].deepseekApiKeyEnc),
+          deepseekModel: platformSettingRows[0].deepseekModel ?? 'deepseek-chat',
         }
       : {
           id: 'default',
@@ -299,6 +302,9 @@ export async function GET() {
           hasWhatsappToken: false,
           hasWhatsappClientToken: false,
           whatsappConnected: false,
+          aiHelpEnabled: true,
+          hasDeepseekApiKey: false,
+          deepseekModel: 'deepseek-chat',
         },
     companies: companyRows,
     users: userRows,

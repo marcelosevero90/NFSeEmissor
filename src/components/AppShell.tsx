@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { FmsBrandBadge } from './FmsBrandBadge';
+import { HelpChatWidget } from './HelpChatWidget';
 import { NativeDialog } from './NativeDialog';
 import { PwaInstallButton } from './PwaInstallButton';
 import { notifyNavigationStart, notifyNavigationEnd } from './NavigationProgress';
@@ -78,6 +79,7 @@ export interface AppShellContext {
   isReadOnly?: boolean;
   hasOsAgenda?: boolean;
   usageThisMonth: number;
+  aiHelpAvailable?: boolean;
 }
 
 const NAV_ITEMS = [
@@ -614,6 +616,8 @@ export function AppShell({
           </div>
         </div>
       </NativeDialog>
+
+      {context.aiHelpAvailable && <HelpChatWidget />}
     </div>
   );
 }
