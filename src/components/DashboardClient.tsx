@@ -29,6 +29,7 @@ import {
 import { formatBRL, formatDateBR, formatDocument } from '@/lib/validators';
 import { StatusBadge } from './StatusBadge';
 import { NativeDialog } from './NativeDialog';
+import { ImpulsoVendasPromo } from './ImpulsoVendasPromo';
 
 export interface DashboardInvoice {
   id: string;
@@ -684,6 +685,8 @@ export function DashboardClient(props: {
           </div>
         )}
       </section>
+
+      {!props.isReadOnly && <ImpulsoVendasPromo variant="banner" />}
 
       {/* Dialog Nativo de Cancelamento */}
       <NativeDialog

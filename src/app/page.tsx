@@ -28,6 +28,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { CityCompatibilityChecker } from '@/components/CityCompatibilityChecker';
 import { PricingPlansSection } from '@/components/PricingPlansSection';
 import { FmsBrandBadge, FMS_SITE_URL } from '@/components/FmsBrandBadge';
+import { ImpulsoVendasPromo } from '@/components/ImpulsoVendasPromo';
 import {
   SUPPORT_WHATSAPP_DISPLAY,
   SUPPORT_WHATSAPP_URL,
@@ -431,6 +432,9 @@ export default async function HomePage() {
             <PricingPlansSection plans={planRows} />
           </div>
         </section>
+        {/* ImpulsoVendas — Cross-sell FMS Sistemas */}
+        <ImpulsoVendasPromo variant="section" />
+
         {/* Suporte */}
         <section id="suporte" className="border-t border-[#e4e1d8] bg-[#f7f6f2] py-14">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">

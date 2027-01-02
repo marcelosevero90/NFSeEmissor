@@ -27,10 +27,13 @@ import {
   UsersRound,
   Menu,
   Lock,
+  Rocket,
+  ArrowUpRight,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { FmsBrandBadge } from './FmsBrandBadge';
 import { HelpChatWidget } from './HelpChatWidget';
+import { IMPULSO_VENDAS_URL } from './ImpulsoVendasPromo';
 import { NativeDialog } from './NativeDialog';
 import { PwaInstallButton } from './PwaInstallButton';
 import { notifyNavigationStart, notifyNavigationEnd } from './NavigationProgress';
@@ -220,6 +223,18 @@ export function AppShell({
                 <CreditCard className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
                 Planos e pagamento
               </Link>
+              <a
+                href={IMPULSO_VENDAS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[#0f6e56] bg-[#f4fbf8] border border-[#cde5dc] hover:bg-[#ecf6f2] transition-colors"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Rocket className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Mais vendas (ImpulsoVendas)</span>
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+              </a>
             </>
           )}
           {context.user.isSuperAdmin && (
@@ -579,6 +594,19 @@ export function AppShell({
             <Headphones className="w-4 h-4 text-[#0f6e56] shrink-0" aria-hidden="true" />
             Suporte
           </button>
+          <a
+            href={IMPULSO_VENDAS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setMobileMenuOpen(false)}
+            className="col-span-2 flex items-center justify-between gap-2 p-3 rounded-lg bg-[#f4fbf8] border border-[#bdded3] text-sm font-semibold text-[#0f6e56] hover:bg-[#ecf6f2]"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Rocket className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">Vender mais com ImpulsoVendas</span>
+            </span>
+            <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </a>
         </div>
       </NativeDialog>
 
